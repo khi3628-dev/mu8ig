@@ -24,6 +24,9 @@ on:
 jobs:
   migrate:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: naver-land-watch
     steps:
       - uses: actions/checkout@v4
 
@@ -31,6 +34,7 @@ jobs:
         with:
           node-version: "22"
           cache: npm
+          cache-dependency-path: naver-land-watch/package-lock.json
 
       - name: 시크릿 확인
         env:
