@@ -6,6 +6,7 @@ import {
   type MetaSave, type MissionKind,
 } from "@/lib/boat/meta";
 import type { Platform } from "./platform";
+import { PrivacyLink } from "./PrivacyPolicy";
 import { errorText, getLocale, missionText, skinName, t } from "@/lib/boat/i18n";
 
 const hex = (n: number) => `#${n.toString(16).padStart(6, "0")}`;
@@ -192,7 +193,7 @@ export default function MetaPanel({
             )}
           </div>
           )}
-          <a href="/boat/privacy" target="_blank" rel="noopener" className="block text-[11px] text-sky-200 underline">{t(L, "privacy")}</a>
+          <PrivacyLink className="block text-[11px] text-sky-200 underline" />
         </div>
       )}
 

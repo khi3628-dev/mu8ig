@@ -44,12 +44,13 @@ constexpr int kLaps = 3;
 constexpr double kTimeLimit = 180;
 constexpr double kCountdown = 3;
 constexpr double kTrackHalf = 18;        // 코스 중심선에서 이 거리 밖이면 코스 이탈
-constexpr double kCheckpointRadius = 22;
+constexpr double kCheckpointRadius = 30;  // 코스 폭 안쪽 모서리(최대 25.1m)까지 덮어, 코스 위로 달리면 반드시 통과한다
 constexpr double kCatchRadius = 9;
 constexpr std::array<int, 6> kRankPrize = {1500, 1000, 700, 450, 300, 200};
 constexpr double kGhostDt = 0.2;         // 고스트 기록 간격 (초)
 constexpr double kLegendShowSeconds = 2.5;
 inline const char* const kMissMessage = "MISS";
+inline const char* const kMissedBuoyMessage = "MISSED BUOY";
 
 // 업그레이드로 바뀌는 플레이어 능력치
 struct PlayerStats {

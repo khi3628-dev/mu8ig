@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { BoardProps, Tool } from "@/components/boat/ParadiseView";
 import { CATALOG, GRID_H, GRID_W, placeError, reclaimError, type Save } from "@/lib/boat/paradise";
-import { createItemModel, disposeObject, std } from "@/lib/boat3d/models";
+import { createItemModel, disposeObject, disposeSharedMaterials, std } from "@/lib/boat3d/models";
 import { HORIZON, SUN_DIR, createEnvironment, createSky, createWater, waveHeight } from "@/lib/boat3d/water";
 
 const SAND_TOP = 0.15;
@@ -224,6 +224,10 @@ export default function ParadiseBoard3D({ save, tool, onCell }: BoardProps) {
     return () => {
       cancelAnimationFrame(raf);
       ro.disconnect();
+      // OrbitControls(three r170)는 dispose 때 canvas.getRootNode()에서 keydown 리스너를 떼는데, 이 정리는 캔버스가
+      // 이미 문서에서 빠진 뒤에 돌아 루트가 캔버스 자신이 된다. 문서에 남은 리스너가 캔버스와 WebGL 컨텍스트를 붙잡으므로 직접 뗀다
+      const onCtrl = (controls as unknown as { _interceptControlDown?: EventListener })._interceptControlDown;
+      if (onCtrl) document.removeEventListener("keydown", onCtrl, { capture: true });
       controls.dispose();
       canvas.removeEventListener("pointermove", onMove);
       canvas.removeEventListener("pointerdown", onDown);
@@ -234,6 +238,8 @@ export default function ParadiseBoard3D({ save, tool, onCell }: BoardProps) {
         if (o instanceof THREE.Mesh) o.geometry.dispose();
       });
       scene.environment?.dispose();
+      sun.shadow.dispose();
+      disposeSharedMaterials();
       renderer.dispose();
     };
   }, []);

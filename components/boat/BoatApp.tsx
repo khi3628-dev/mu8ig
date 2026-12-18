@@ -10,6 +10,7 @@ import ParadiseView, { type BoardProps } from "./ParadiseView";
 import RaceView from "./RaceView";
 import { music } from "./music";
 import MetaPanel, { DailyModal } from "./MetaPanel";
+import { PrivacyLink } from "./PrivacyPolicy";
 import { getPlatform, onAdAudio, type Platform } from "./platform";
 import {
   claimDaily, dailyAvailable, interstitialDue, loadMeta, localDay, markInterstitial, missionDef, recordRace, refreshMissions,
@@ -92,6 +93,7 @@ export default function BoatApp({
   const [meta, setMeta] = useState<MetaSave>(readMeta);
   const [screen, setScreen] = useState<Screen>({ kind: "title" });
   const [platform, setPlatform] = useState<Platform | null>(null);
+  const [notice, setNotice] = useState<string | null>(null); // 잠깐 띄우는 안내 한 줄
   const [today, setToday] = useState(localDay);
   const metaRef = useRef(meta);
 
@@ -158,9 +160,16 @@ export default function BoatApp({
     setScreen({ kind: "result", result, missions });
   }, []);
 
-  // 결과 화면 → 파라다이스. 쉬는 시점이라 이때만 전면 광고를 띄운다 (서포터·처음 몇 판 제외)
+  useEffect(() => {
+    if (!notice) return;
+    const id = setTimeout(() => setNotice(null), 3500);
+    return () => clearTimeout(id);
+  }, [notice]);
+
+  // 결과 화면 → 파라다이스. 쉬는 시점이라 이때만 전면 광고를 띄운다 (서포터·처음 몇 판 제외).
+  // 방금 보상형 광고를 봤으면 광고를 연달아 띄우지 않고, 그 광고를 이번 차례로 친다
   const leavingRef = useRef(false); // 광고 대기 중 연타 방지
-  const leaveResult = async () => {
+  const leaveResult = async (watchedAd: boolean) => {
     if (leavingRef.current) return;
     leavingRef.current = true;
     try {
@@ -170,7 +179,7 @@ export default function BoatApp({
           markInterstitial(next);
           return next;
         });
-        await platform.interstitial();
+        if (!watchedAd) await platform.interstitial();
       }
       goParadise();
     } finally {
@@ -179,13 +188,15 @@ export default function BoatApp({
   };
 
   const claimDailyReward = async (bonusAd: boolean) => {
-    // 보상 반영을 광고 대기보다 먼저 끝낸다. 광고가 실패해도 기본 금액은 받는다
+    // 받음 표시와 기본 금액을 광고보다 먼저 저장한다. 광고 도중 창이 닫혀도 기본 금액은 남는다
     const next = structuredClone(metaRef.current);
     const amount = claimDaily(next, today);
     setMeta(next);
     if (amount === 0) return;
-    const doubled = bonusAd && platform ? await platform.rewarded() : false;
-    addMoney(doubled ? amount * 2 : amount);
+    addMoney(amount);
+    if (!bonusAd || !platform) return;
+    if (await platform.rewarded()) addMoney(amount);
+    else setNotice(t(getLocale(), "dailyBaseOnly"));
   };
 
   return (
@@ -225,6 +236,11 @@ export default function BoatApp({
           onBack={leaveResult}
         />
       )}
+      {notice && (
+        <div role="status" className="pointer-events-none absolute left-1/2 top-4 z-40 -translate-x-1/2 rounded-full bg-slate-950/90 px-4 py-2 text-sm font-bold text-white shadow-lg">
+          {notice}
+        </div>
+      )}
     </div>
   );
 }
@@ -249,7 +265,7 @@ function TitleView({ save, onStart }: { save: Save; onStart: () => void }) {
             CREDITS {save.money.toLocaleString()} · RACES {save.races} · BEST P{save.bestRank}
           </div>
         )}
-        <a href="/boat/privacy" className="block text-[11px] text-sky-300/80 underline">{t(L, "privacy")}</a>
+        <PrivacyLink className="mx-auto block text-[11px] text-sky-300/80 underline" />
       </div>
     </div>
   );
@@ -315,20 +331,24 @@ function ResultView({
   missions: MissionKind[];
   platform: Platform | null;
   onDouble: () => void;
-  onBack: () => void | Promise<void>;
+  onBack: (watchedAd: boolean) => void | Promise<void>;
 }) {
   const L = getLocale();
   const [doubled, setDoubled] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [adMissed, setAdMissed] = useState(false);
   const total = result.prize + result.fishCoins;
   const watchForDouble = async () => {
     if (!platform || busy) return;
     setBusy(true);
+    setAdMissed(false);
     const ok = await platform.rewarded();
     setBusy(false);
     if (ok) {
       setDoubled(true);
       onDouble();
+    } else {
+      setAdMissed(true);
     }
   };
   const counts = new Map<number, number>();
@@ -406,8 +426,9 @@ function ResultView({
             <span className="inline-block skew-x-12">{t(L, "watchAdDouble")} · +{cr(total)}</span>
           </button>
         )}
+        {adMissed && !doubled && <div className="mx-5 mt-2 text-center text-xs text-white/60">{t(L, "adNoReward")}</div>}
         <button
-          onClick={onBack}
+          onClick={() => onBack(doubled)}
           className="mx-5 mt-4 w-[calc(100%-2.5rem)] -skew-x-12 bg-white py-3 font-black italic tracking-wide text-slate-950 hover:bg-amber-200"
         >
           <span className="inline-block skew-x-12">{t(L, "continueToParadise")}</span>

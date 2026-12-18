@@ -342,6 +342,13 @@ export function createIsland(rand: () => number) {
   return g;
 }
 
+// 화면(렌더러)을 닫을 때 부른다. 공유 재질에 렌더러마다 붙는 dispose 리스너를 떼어,
+// 닫힌 렌더러와 WebGL 컨텍스트가 모듈 캐시에 붙잡혀 쌓이지 않게 한다. 재질은 다음 화면에서 다시 올라간다
+export function disposeSharedMaterials() {
+  for (const m of matCache.values()) m.dispose();
+  for (const m of glowCache.values()) m.dispose();
+}
+
 export function disposeObject(root: THREE.Object3D) {
   root.traverse((o) => {
     if (o instanceof THREE.Mesh || o instanceof THREE.Points || o instanceof THREE.InstancedMesh) o.geometry.dispose();

@@ -7,7 +7,7 @@ export const LAPS = 3;
 export const TIME_LIMIT = 180;
 export const COUNTDOWN = 3;
 export const TRACK_HALF = 18; // 코스 중심선에서 이 거리 밖이면 코스 이탈
-export const CHECKPOINT_RADIUS = 22;
+export const CHECKPOINT_RADIUS = 30; // 코스 폭 안쪽 모서리(최대 25.1m)까지 덮어, 코스 위로 달리면 반드시 통과한다
 export const CATCH_RADIUS = 9;
 export const RANK_PRIZE = [1500, 1000, 700, 450, 300, 200];
 
@@ -226,15 +226,27 @@ export function distanceToCourse(course: Point[], x: number, y: number) {
   return best;
 }
 
-// 순위 계산용 진행도: 통과한 체크포인트 수 + 다음 체크포인트까지의 진척률
+// 선분 a→b 위로 투영한 위치(0~1)와 거리
+function segmentPos(a: Point, b: Point, x: number, y: number) {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+  return { t, d: Math.hypot(x - (a.x + dx * t), y - (a.y + dy * t)) };
+}
+
+// 순위 계산용 진행도: 통과한 체크포인트 수 + 구간 위 위치(0~1).
+// 마지막으로 통과한 부표의 앞뒤 두 구간에 투영해 가까운 쪽에 더 무게를 두고 섞는다. 부표는 판정 반경만큼
+// 앞에서 통과되므로, 통과 순간에도, 코너 안쪽에서 구간이 바뀔 때도 값이 튀거나 멈추지 않는다.
 export function progress(state: RaceState, r: Racer) {
-  const n = state.course.length;
+  const c = state.course;
+  const n = c.length;
   const passed = r.lap * n + ((r.next - 1 + n) % n);
-  const prev = state.course[(r.next - 1 + n) % n];
-  const next = state.course[r.next];
-  const seg = Math.hypot(next.x - prev.x, next.y - prev.y);
-  const frac = 1 - Math.min(1, Math.hypot(next.x - r.x, next.y - r.y) / seg);
-  return passed + frac;
+  const prev = c[(r.next - 1 + n) % n];
+  const before = segmentPos(c[(r.next - 2 + n) % n], prev, r.x, r.y);
+  const after = segmentPos(prev, c[r.next], r.x, r.y);
+  const b2 = before.d * before.d, a2 = after.d * after.d;
+  const wb = 1 / (b2 * b2 + 1);
+  const wa = 1 / (a2 * a2 + 1);
+  return passed + (wa * after.t + wb * (before.t - 1)) / (wa + wb);
 }
 
 export function standings(state: RaceState): Racer[] {
@@ -242,7 +254,11 @@ export function standings(state: RaceState): Racer[] {
     if (a.finishTime !== null && b.finishTime !== null) return a.finishTime - b.finishTime;
     if (a.finishTime !== null) return -1;
     if (b.finishTime !== null) return 1;
-    return progress(state, b) - progress(state, a);
+    const diff = progress(state, b) - progress(state, a);
+    if (diff !== 0) return diff;
+    // 같은 진행도면 다음 부표에 더 가까운 쪽이 앞
+    const ca = state.course[a.next], cb = state.course[b.next];
+    return Math.hypot(ca.x - a.x, ca.y - a.y) - Math.hypot(cb.x - b.x, cb.y - b.y);
   });
 }
 
@@ -387,10 +403,21 @@ function steerAI(state: RaceState, r: Racer, dt: number, playerProgress: number)
   approachSpeed(r, maxSpeedFor(state, r, r.topSpeed * pace), dt);
 }
 
+export const MISSED_BUOY_MESSAGE = "MISSED BUOY";
+
 function checkpoints(state: RaceState, r: Racer) {
   if (r.finishTime !== null) return;
   const cp = state.course[r.next];
-  if (Math.hypot(cp.x - r.x, cp.y - r.y) > CHECKPOINT_RADIUS) return;
+  if (Math.hypot(cp.x - r.x, cp.y - r.y) > CHECKPOINT_RADIUS) {
+    // 부표를 지나쳐 다음 구간 쪽으로 넘어갔으면 되돌아가라고 알린다 (다른 안내가 떠 있는 동안은 기다린다)
+    if (r.isPlayer && (state.messageTimer === 0 || state.message === MISSED_BUOY_MESSAGE)) {
+      const n = state.course.length;
+      const onNext = segmentPos(cp, state.course[(r.next + 1) % n], r.x, r.y);
+      const onThis = segmentPos(state.course[(r.next - 1 + n) % n], cp, r.x, r.y);
+      if (onNext.t > 0 && onNext.d < onThis.d) say(state, MISSED_BUOY_MESSAGE);
+    }
+    return;
+  }
   if (r.isPlayer) recordSplit(state.recording, state.time);
   if (r.next === 0) {
     r.lap += 1;

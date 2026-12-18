@@ -56,7 +56,8 @@ const inlineMusic = {
 
 const entry = `import { createRoot } from "react-dom/client";
 import BoatApp3D from "@/components/boat3d/BoatApp3D";
-createRoot(document.getElementById("root")!).render(<BoatApp3D />);`;
+import { GameErrorBoundary } from "@/components/boat/GameError";
+createRoot(document.getElementById("root")!).render(<GameErrorBoundary><BoatApp3D /></GameErrorBoundary>);`;
 fs.writeFileSync(path.join(out, "entry.tsx"), entry);
 
 const js = await esbuild.build({

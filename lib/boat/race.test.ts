@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  BASE_STATS, CATCH_RADIUS, COUNTDOWN, FISH, LAPS, NO_PERKS, RANK_PRIZE, TIME_LIMIT, createRace, raceResult,
-  standings, legendCatchActive, updateRace,
+  BASE_STATS, CATCH_RADIUS, COUNTDOWN, FISH, LAPS, MISSED_BUOY_MESSAGE, NO_PERKS, RANK_PRIZE, TIME_LIMIT, TRACK_HALF,
+  createRace, distanceToCourse, progress, raceResult, standings, legendCatchActive, updateRace,
 } from "./race";
 
 const idle = { throttle: 0, steer: 0, fish: false };
@@ -52,6 +52,68 @@ describe("water ski race", () => {
     expect(s.done).toBe(true);
     expect(standings(s)[0]).toBe(p);
     expect(raceResult(s)).toMatchObject({ rank: 1, finished: true, prize: RANK_PRIZE[0] });
+  });
+
+  it("코스 안쪽 가장자리로 코너를 돌아도 모든 체크포인트가 찍힌다", () => {
+    const c = createRace(() => 0.5).course;
+    const n = c.length;
+    for (let i = 0; i < n; i++) {
+      const a = c[(i - 1 + n) % n], b = c[i], d = c[(i + 1) % n];
+      const l1 = Math.hypot(a.x - b.x, a.y - b.y), l2 = Math.hypot(d.x - b.x, d.y - b.y);
+      const u1 = { x: (a.x - b.x) / l1, y: (a.y - b.y) / l1 }, u2 = { x: (d.x - b.x) / l2, y: (d.y - b.y) / l2 };
+      const bl = Math.hypot(u1.x + u2.x, u1.y + u2.y);
+      const half = Math.acos(Math.max(-1, Math.min(1, u1.x * u2.x + u1.y * u2.y))) / 2;
+      // 두 구간에서 똑같이 코스 폭만큼 떨어진 안쪽 모서리
+      const dist = TRACK_HALF / Math.sin(half);
+      const corner = { x: b.x + ((u1.x + u2.x) / bl) * dist, y: b.y + ((u1.y + u2.y) / bl) * dist };
+      expect(distanceToCourse(c, corner.x, corner.y)).toBeLessThanOrEqual(TRACK_HALF + 1e-6);
+      const s = createRace(() => 0.5);
+      s.time = 0;
+      for (const r of s.racers.slice(1)) r.x = 99999;
+      const p = s.racers[0];
+      p.next = i;
+      p.x = corner.x;
+      p.y = corner.y;
+      updateRace(s, 0.001, idle);
+      expect(p.next).toBe((i + 1) % n);
+    }
+  });
+
+  it("부표를 놓치고 지나치면 되돌아가라고 알린다", () => {
+    const s = createRace(() => 0.5);
+    s.time = 0;
+    s.fishTimer = 999;
+    const p = s.racers[0];
+    p.next = 2;
+    // 부표 2를 지나 다음 구간 위, 판정 반경 밖
+    const b = s.course[2], d = s.course[3];
+    const len = Math.hypot(d.x - b.x, d.y - b.y);
+    p.x = b.x + ((d.x - b.x) / len) * 40;
+    p.y = b.y + ((d.y - b.y) / len) * 40;
+    updateRace(s, 0.01, idle);
+    expect(p.next).toBe(2);
+    expect(s.message).toBe(MISSED_BUOY_MESSAGE);
+  });
+
+  it("코스를 따라 달리면 진행도가 튀거나 거꾸로 가지 않고 이어진다", () => {
+    const s = createRace(() => 0.5);
+    const p = s.racers[0];
+    let prev = progress(s, p);
+    let maxStep = 0, minStep = 0;
+    for (let i = 0; i < 6000 && !s.done; i++) {
+      const cp = s.course[p.next];
+      let d = Math.atan2(cp.y - p.y, cp.x - p.x) - p.heading;
+      d = Math.atan2(Math.sin(d), Math.cos(d));
+      updateRace(s, 1 / 60, { throttle: 1, steer: Math.max(-1, Math.min(1, d * 3)), fish: false }, () => 0.5);
+      if (p.finishTime !== null) break;
+      const v = progress(s, p);
+      maxStep = Math.max(maxStep, v - prev);
+      minStep = Math.min(minStep, v - prev);
+      prev = v;
+    }
+    expect(p.finishTime).not.toBeNull();
+    expect(maxStep).toBeLessThan(0.05); // 부표 한 구간의 5% 미만씩만 변한다
+    expect(minStep).toBeGreaterThan(-0.01);
   });
 
   it("근처에서 뛰어오른 물고기를 낚으면 코인을 얻고 잠깐 감속한다", () => {

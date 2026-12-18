@@ -10,6 +10,7 @@ import { formatTime, ghostPose } from "@/lib/boat/ghost";
 import CatchBanner from "./CatchBanner";
 import SplitBadge from "./SplitBadge";
 import { music } from "./music";
+import { keyName, onInputLost, steerDir } from "./input";
 import { getLocale, racerName, t, toast } from "@/lib/boat/i18n";
 import { skinById } from "@/lib/boat/meta";
 import type { RaceScreenProps } from "./BoatApp";
@@ -73,12 +74,16 @@ export default function RaceView({
     let fishPressed = false;
 
     const onKeyDown = (e: KeyboardEvent) => {
-      const k = e.key.toLowerCase();
+      const k = keyName(e);
       if ((k === " " || k === "f") && !e.repeat) fishPressed = true;
       if (k === " " || k.startsWith("arrow")) e.preventDefault();
       keys.add(k);
     };
-    const onKeyUp = (e: KeyboardEvent) => keys.delete(e.key.toLowerCase());
+    const onKeyUp = (e: KeyboardEvent) => keys.delete(keyName(e));
+    const offInputLost = onInputLost(() => {
+      keys.clear();
+      Object.assign(touchRef.current, { gas: false, brake: false, left: false, right: false });
+    });
     const onResize = () => {
       canvas.width = canvas.clientWidth;
       canvas.height = canvas.clientHeight;
@@ -134,6 +139,7 @@ export default function RaceView({
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("resize", onResize);
+      offInputLost();
     };
   }, [onFinish, stats, perks, ghost, look]);
 
@@ -146,6 +152,27 @@ export default function RaceView({
     onPointerUp: () => { touchRef.current[k] = false; },
     onPointerCancel: () => { touchRef.current[k] = false; },
   });
+  // ◀▶ 조향 패드: 누른 채 좌우로 밀면 방향이 바뀐다
+  const steerAt = (e: React.PointerEvent<HTMLElement>) => {
+    const dir = steerDir(e);
+    touchRef.current.left = dir < 0;
+    touchRef.current.right = dir > 0;
+  };
+  const steerOff = () => {
+    touchRef.current.left = false;
+    touchRef.current.right = false;
+  };
+  const steer = {
+    onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      steerAt(e);
+    },
+    onPointerMove: (e: React.PointerEvent<HTMLElement>) => {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) steerAt(e);
+    },
+    onPointerUp: steerOff,
+    onPointerCancel: steerOff,
+  };
 
   const remaining = Math.max(0, TIME_LIMIT - Math.max(0, hud.time));
   const mm = Math.floor(remaining / 60);
@@ -169,9 +196,9 @@ export default function RaceView({
       </div>
 
       <div className="absolute inset-x-0 bottom-0 hidden touch-none justify-between p-4 pointer-coarse:flex">
-        <div className="flex gap-3">
-          <TouchButton label="◀" {...hold("left")} />
-          <TouchButton label="▶" {...hold("right")} />
+        <div className="flex gap-3" {...steer}>
+          <TouchButton label="◀" />
+          <TouchButton label="▶" />
         </div>
         <div className="flex items-end gap-3">
           <TouchButton label="FISH" onPointerDown={() => { touchRef.current.fish = true; }} />

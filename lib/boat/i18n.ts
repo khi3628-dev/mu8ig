@@ -1,6 +1,6 @@
 // 화면 문구 한국어/영어. 규칙 코어(race·paradise·meta)는 한국어 원문을 그대로 두고,
 // 화면 계층이 여기서 바꿔 보여 준다 — 포털(해외 사용자) 출시용. 브라우저 언어가 ko면 한국어.
-import type { RacePerks } from "./race";
+import { MISSED_BUOY_MESSAGE, type RacePerks } from "./race";
 import type { ItemId, UpgradeId } from "./paradise";
 import type { MissionKind } from "./meta";
 
@@ -20,11 +20,13 @@ const T = {
   ],
   start: ["START · 게임 시작", "START"],
   privacy: ["개인정보처리방침", "Privacy Policy"],
+  close: ["닫기", "Close"],
   race: ["RACE · 레이스 출전", "RACE"],
   continueToParadise: ["CONTINUE · 파라다이스로", "CONTINUE"],
   timeOverHalf: ["TIME OVER · 상금 50%", "TIME OVER · 50% PRIZE"],
   watchAdDouble: ["광고 보고 상금 2배", "WATCH AD · DOUBLE REWARD"],
   adApplied: ["광고 보상 2배 적용", "Ad bonus ×2 applied"],
+  adNoReward: ["광고 보상을 받지 못했어요. 잠시 뒤 다시 눌러 보세요", "No ad reward this time. Try again in a moment."],
   missionDone: ["미션 달성", "Mission complete"],
   claimInParadise: ["파라다이스에서 보상 받기", "claim it in Paradise"],
   firstRecord: ["FIRST RECORD · 다음 레이스부터 이 기록과 함께 달린다", "FIRST RECORD · your ghost will race with you next time"],
@@ -85,6 +87,10 @@ const T = {
     "이 기기나 브라우저에서 3D 그래픽(WebGL)을 쓸 수 없을 수 있어요. 2D 버전은 같은 진행 상황으로 바로 이어서 할 수 있어요.",
     "Your device or browser may not support WebGL. The 2D version continues with the same save.",
   ],
+  err3DOnly: [
+    "이 기기나 브라우저에서 3D 그래픽(WebGL)을 쓸 수 없을 수 있어요. 다른 브라우저로 열거나 하드웨어 가속을 켠 뒤 다시 시도해 주세요. 진행 상황은 저장되어 있어요.",
+    "Your device or browser may not support WebGL. Try another browser or turn on hardware acceleration, then retry. Your progress is saved.",
+  ],
   err2D: ["잠시 후 다시 시도해 주세요. 진행 상황은 저장되어 있어요.", "Please try again. Your progress is saved."],
   retry: ["다시 시도", "Retry"],
   play2D: ["2D로 하기", "Play 2D"],
@@ -106,6 +112,7 @@ const T = {
   dailyAria: ["매일 접속 보상", "Daily bonus"],
   dailyGrow: ["매일 들어오면 보상이 커져요. 7일째 2,500 CR", "Come back daily for bigger rewards — 2,500 CR on day 7"],
   watchAdX2: ["광고 보고 2배 받기", "Watch ad · claim ×2"],
+  dailyBaseOnly: ["광고 보상을 받지 못해 기본 보상만 받았어요", "No ad reward — you got the base bonus"],
   claim: ["받기", "Claim"],
 } satisfies Record<string, [string, string]>;
 
@@ -150,6 +157,7 @@ export const missionText = (l: Locale, kind: MissionKind, ko: string) => (l === 
 // 레이스 토스트(코어가 만드는 한 줄)에서 물고기 이름만 바꾼다. 나머지는 이미 영어(BOOST·LAP 2·MISS...)
 const FISH_KO = ["정어리", "고등어", "참치", "황금 청새치"];
 export function toast(l: Locale, msg: string) {
+  if (msg === MISSED_BUOY_MESSAGE) return l === "ko" ? "부표를 놓쳤어요 · 되돌아가세요" : "MISSED BUOY · GO BACK";
   if (l === "ko") return msg;
   for (let i = 0; i < FISH_KO.length; i++) {
     if (msg.startsWith(FISH_KO[i])) return FISH_EN[i] + msg.slice(FISH_KO[i].length);

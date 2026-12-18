@@ -19,6 +19,8 @@
 1. **CrazyGames** — 웹 게임 포털, 광고 수익 배분, 개발자 포털에서 직접 제출. 게임을 정적 파일(HTML/JS)로 올린다.
 2. **Poki** — 심사가 까다롭지만 트래픽이 크다. Poki가 먼저 연락하거나 신청서로 제출.
 3. **자체 도메인** (Vercel 등) — 광고는 AdSense for Games 등 별도 계약 필요. 결제(서포터 팩)를 직접 붙이기 가장 쉽다.
+   - **정적 빌드로 올린다**: `node scripts/build-portal.mjs none`이 만든 `index.html` 한 파일을 아무 정적 호스팅에 올리면 된다.
+   - **이 Next 앱을 그대로 배포하지 말 것**: 같은 앱에 인증 없는 API가 있고, 그중 `/api/export`는 요청에 적힌 서버 경로에 파일을 쓴다. 꼭 Next로 올려야 하면 배포 환경변수에 `GAME_ONLY=1`을 넣는다. 그러면 `proxy.ts`가 `/boat`·`/boat3d`와 그 정적 파일만 열고 나머지(API 포함)는 404로 막는다. `/`는 `/boat3d`로 보낸다.
 
 ## 3. 운영자 계정이 필요한 일 (체크리스트)
 
@@ -26,7 +28,8 @@
 - [~] 포털 SDK 검증 — 실제 SDK를 로드해 확인함(2026-11-06): Poki는 쓰는 함수 전부 실존, CrazyGames는 스크립트·init·data 모듈 확인. **남은 것**: CrazyGames `requestAd` 콜백 이름은 init 후에만 보이므로 포털 QA 도구에서 광고 1회 재생 확인
 - [x] 정적 빌드 — `node scripts/build-portal.mjs crazygames|poki|none` 가 `dist-portal/yacht-paradise-<플랫폼>.zip`(index.html 한 파일, 약 2.8MB)을 만든다. 포털 개발자 포털에 그대로 업로드
 - [ ] 썸네일·아이콘을 포털 규격으로 만들기 (`docs/boat-image-prompts.md`의 이미지 활용)
-- [ ] 개인정보처리방침에 운영자 이름·연락처·시행일 채우기 (`app/boat/privacy/page.tsx`)
+- [ ] 개인정보처리방침에 운영자 이름·연락처·시행일 채우기 (`components/boat/PrivacyPolicy.tsx` — 게임 안 창과 `/boat/privacy` 페이지가 같이 쓴다)
+- [ ] 자체 도메인에 Next 앱으로 배포한다면 환경변수 `GAME_ONLY=1` (2절)
 - [x] 영어 UI — 브라우저 언어가 ko가 아니면 영어로 표시 (`lib/boat/i18n.ts`). 남은 것: 개인정보처리방침 영어판
 - [ ] 배포 주소를 `NEXT_PUBLIC_SITE_URL`에 넣기 (공유 미리보기 이미지 절대 주소)
 - [ ] 서포터 팩 가격 정하기 + 결제 연동 (4절)

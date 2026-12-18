@@ -50,6 +50,18 @@ void say(RaceState& state, const std::string& msg) {
   state.messageTimer = 2;
 }
 
+// 선분 a→b 위로 투영한 위치(0~1)와 거리
+struct SegPos {
+  double t;
+  double d;
+};
+SegPos segmentPos(const Vec2& a, const Vec2& b, double x, double y) {
+  const double dx = b.x - a.x, dy = b.y - a.y;
+  const double len2 = dx * dx + dy * dy;
+  const double t = clampD(((x - a.x) * dx + (y - a.y) * dy) / (len2 > 0 ? len2 : 1), 0, 1);
+  return {t, std::hypot(x - (a.x + dx * t), y - (a.y + dy * t))};
+}
+
 double maxSpeedFor(const RaceState& state, const Racer& r, double base) {
   double max = r.boost > 0 ? base * kBoostMult : base;
   if (distanceToCourse(state.course, r.x, r.y) > kTrackHalf) max = minD(max, kOffTrackSpeed);
@@ -154,7 +166,16 @@ void steerAI(const RaceState& state, Racer& r, double dt, double playerProgress)
 void checkpoints(RaceState& state, Racer& r) {
   if (r.finishTime) return;
   const Vec2 cp = state.course[r.next];
-  if (std::hypot(cp.x - r.x, cp.y - r.y) > kCheckpointRadius) return;
+  if (std::hypot(cp.x - r.x, cp.y - r.y) > kCheckpointRadius) {
+    // 부표를 지나쳐 다음 구간 쪽으로 넘어갔으면 되돌아가라고 알린다 (다른 안내가 떠 있는 동안은 기다린다)
+    if (r.isPlayer && (state.messageTimer == 0 || state.message == kMissedBuoyMessage)) {
+      const int n = static_cast<int>(state.course.size());
+      const SegPos onNext = segmentPos(cp, state.course[(r.next + 1) % n], r.x, r.y);
+      const SegPos onThis = segmentPos(state.course[(r.next - 1 + n) % n], cp, r.x, r.y);
+      if (onNext.t > 0 && onNext.d < onThis.d) say(state, kMissedBuoyMessage);
+    }
+    return;
+  }
   if (r.isPlayer) recordSplit(state.recording, state.time);
   if (r.next == 0) {
     r.lap += 1;
@@ -305,15 +326,22 @@ std::vector<Vec2> boundaryPoints(const std::vector<Vec2>& course, double half, d
   return out;
 }
 
-// 순위 계산용 진행도: 통과한 체크포인트 수 + 다음 체크포인트까지의 진척률
+// 순위 계산용 진행도: 통과한 체크포인트 수 + 구간 위 위치(0~1).
+// 마지막으로 통과한 부표의 앞뒤 두 구간에 투영해 가까운 쪽에 더 무게를 두고 섞는다. 부표는 판정 반경만큼
+// 앞에서 통과되므로, 통과 순간에도, 코너 안쪽에서 구간이 바뀔 때도 값이 튀거나 멈추지 않는다.
 double progress(const RaceState& state, const Racer& r) {
-  const int n = static_cast<int>(state.course.size());
+  using race_detail::SegPos;
+  using race_detail::segmentPos;
+  const std::vector<Vec2>& c = state.course;
+  const int n = static_cast<int>(c.size());
   const int passed = r.lap * n + ((r.next - 1 + n) % n);
-  const Vec2 prev = state.course[(r.next - 1 + n) % n];
-  const Vec2 next = state.course[r.next];
-  const double seg = std::hypot(next.x - prev.x, next.y - prev.y);
-  const double frac = 1 - minD(1, std::hypot(next.x - r.x, next.y - r.y) / seg);
-  return passed + frac;
+  const Vec2 prev = c[(r.next - 1 + n) % n];
+  const SegPos before = segmentPos(c[(r.next - 2 + n) % n], prev, r.x, r.y);
+  const SegPos after = segmentPos(prev, c[r.next], r.x, r.y);
+  const double b2 = before.d * before.d, a2 = after.d * after.d;
+  const double wb = 1 / (b2 * b2 + 1);
+  const double wa = 1 / (a2 * a2 + 1);
+  return passed + (wa * after.t + wb * (before.t - 1)) / (wa + wb);
 }
 
 std::vector<int> standings(const RaceState& state) {
@@ -325,7 +353,11 @@ std::vector<int> standings(const RaceState& state) {
     if (a.finishTime && b.finishTime) return *a.finishTime < *b.finishTime;
     if (a.finishTime) return true;
     if (b.finishTime) return false;
-    return progress(state, b) < progress(state, a);
+    const double pa = progress(state, a), pb = progress(state, b);
+    if (pa != pb) return pb < pa;
+    // 같은 진행도면 다음 부표에 더 가까운 쪽이 앞
+    const Vec2 ca = state.course[a.next], cb = state.course[b.next];
+    return std::hypot(ca.x - a.x, ca.y - a.y) < std::hypot(cb.x - b.x, cb.y - b.y);
   });
   return order;
 }

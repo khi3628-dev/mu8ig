@@ -9,12 +9,13 @@ import { formatTime, ghostPose } from "@/lib/boat/ghost";
 import { FISH, LAPS, TIME_LIMIT, TRACK_HALF, createRace, fishCoins, fishValue, legendCatchActive, raceResult, splitNow, standings, updateRace, type RaceState } from "@/lib/boat/race";
 import {
   RIVAL_STYLES, createFish, createGate, createIsland, createJetSki, createSuperyacht,
-  disposeObject,
+  disposeObject, disposeSharedMaterials,
 } from "@/lib/boat3d/models";
 import { chop, createHop, stepHop } from "@/lib/boat3d/bounce";
 import { sfxEvents, sfxSnapshot } from "@/lib/boat3d/sfx";
 import { RaceAudio, readMuted, writeMuted } from "./raceAudio";
 import { music } from "@/components/boat/music";
+import { keyName, onInputLost, steerDir } from "@/components/boat/input";
 import { skinById } from "@/lib/boat/meta";
 import { getLocale, racerName, t, toast } from "@/lib/boat/i18n";
 import { boundaryPoints } from "@/lib/boat3d/track";
@@ -335,7 +336,7 @@ export default function RaceView3D({ stats, perks, ghost, skin, sfx, onFinish }:
     let shake = 0; // 충돌 직후 카메라 흔들림 (초)
     let seenContacts = 0;
     const onKeyDown = (e: KeyboardEvent) => {
-      const k = e.key.toLowerCase();
+      const k = keyName(e);
       if ((k === " " || k === "f") && !e.repeat && !firstPerson) fishPressed = true;
       audio?.resume();
       if (k === "v" && !e.repeat) toggleView();
@@ -347,7 +348,11 @@ export default function RaceView3D({ stats, perks, ghost, skin, sfx, onFinish }:
       if (k === " " || k.startsWith("arrow")) e.preventDefault();
       keys.add(k);
     };
-    const onKeyUp = (e: KeyboardEvent) => keys.delete(e.key.toLowerCase());
+    const onKeyUp = (e: KeyboardEvent) => keys.delete(keyName(e));
+    const offInputLost = onInputLost(() => {
+      keys.clear();
+      Object.assign(touchRef.current, { gas: false, brake: false, left: false, right: false });
+    });
     const onResize = () => {
       const w = canvas.clientWidth, h = canvas.clientHeight;
       renderer.setSize(w, h, false);
@@ -623,6 +628,7 @@ export default function RaceView3D({ stats, perks, ghost, skin, sfx, onFinish }:
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("resize", onResize);
+      offInputLost();
       scene.traverse((o) => {
         if (o instanceof THREE.Mesh || o instanceof THREE.Points || o instanceof THREE.Sprite) {
           if ("geometry" in o) o.geometry.dispose();
@@ -632,6 +638,7 @@ export default function RaceView3D({ stats, perks, ghost, skin, sfx, onFinish }:
         }
       });
       scene.environment?.dispose();
+      disposeSharedMaterials();
       renderer.dispose();
     };
   }, [onFinish, stats, perks, ghost, skin, sfx]);
@@ -644,6 +651,27 @@ export default function RaceView3D({ stats, perks, ghost, skin, sfx, onFinish }:
     onPointerUp: () => { touchRef.current[k] = false; },
     onPointerCancel: () => { touchRef.current[k] = false; },
   });
+  // ◀▶ 조향 패드: 누른 채 좌우로 밀면 방향이 바뀐다
+  const steerAt = (e: React.PointerEvent<HTMLElement>) => {
+    const dir = steerDir(e);
+    touchRef.current.left = dir < 0;
+    touchRef.current.right = dir > 0;
+  };
+  const steerOff = () => {
+    touchRef.current.left = false;
+    touchRef.current.right = false;
+  };
+  const steer = {
+    onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      steerAt(e);
+    },
+    onPointerMove: (e: React.PointerEvent<HTMLElement>) => {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) steerAt(e);
+    },
+    onPointerUp: steerOff,
+    onPointerCancel: steerOff,
+  };
 
   const remaining = Math.max(0, TIME_LIMIT - Math.max(0, hud.time));
   const mm = Math.floor(remaining / 60);
@@ -722,9 +750,9 @@ export default function RaceView3D({ stats, perks, ghost, skin, sfx, onFinish }:
       )}
 
       <div className="absolute inset-x-0 bottom-0 hidden touch-none justify-between p-4 pointer-coarse:flex">
-        <div className="flex gap-3">
-          <TouchButton label="◀" {...hold("left")} />
-          <TouchButton label="▶" {...hold("right")} />
+        <div className="flex gap-3" {...steer}>
+          <TouchButton label="◀" />
+          <TouchButton label="▶" />
         </div>
         <div className="flex items-end gap-3">
           <div className="flex flex-col gap-3">
