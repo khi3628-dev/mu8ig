@@ -1,6 +1,5 @@
 // 바다·하늘 셰이더. 파도는 월드 좌표 기준이라 JS의 waveHeight와 같은 식으로 배·부표를 띄운다.
 import * as THREE from "three";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 
 const WAVE_GLSL = /* glsl */ `
 float waveH(vec2 p, float t) {
@@ -35,6 +34,7 @@ export interface WaterOptions {
   shallow: number;
   fogNear: number;
   fogFar: number;
+  natural?: boolean; // 잔물결을 여러 방향으로 섞고 멀리서는 잦아들게 한다 (넓은 바다에서 격자무늬가 보이지 않게)
 }
 
 export function createWater(o: WaterOptions, size: number, segments: number) {
@@ -54,6 +54,7 @@ export function createWater(o: WaterOptions, size: number, segments: number) {
       uSunDir: { value: SUN_DIR },
       uFogNear: { value: o.fogNear },
       uFogFar: { value: o.fogFar },
+      uNatural: { value: o.natural ? 1 : 0 },
     },
     vertexShader: /* glsl */ `
       uniform float uTime, uAmp, uFreq;
@@ -70,7 +71,7 @@ export function createWater(o: WaterOptions, size: number, segments: number) {
       }
     `,
     fragmentShader: /* glsl */ `
-      uniform float uTime, uAmp, uFreq, uRipple, uRipFreq, uFoam, uSpark, uFogNear, uFogFar;
+      uniform float uTime, uAmp, uFreq, uRipple, uRipFreq, uFoam, uSpark, uFogNear, uFogFar, uNatural;
       uniform vec3 uDeep, uShallow, uSky, uHorizon, uSunDir;
       varying vec3 vWorld;
       varying float vH;
@@ -79,10 +80,19 @@ export function createWater(o: WaterOptions, size: number, segments: number) {
         vec2 p = vWorld.xz * uFreq;
         vec2 g = waveG(p, uTime) * uAmp * uFreq;
         vec2 q = vWorld.xz * uRipFreq;
+        float d = length(cameraPosition - vWorld);
         vec2 r = vec2(
           sin(q.x * 1.3 + uTime * 2.0) + sin(q.y * 1.7 - uTime * 1.6),
           sin(q.x * 1.9 - uTime * 1.8) + sin(q.y * 1.1 + uTime * 2.2)
         ) * 0.035 * uRipple;
+        if (uNatural > 0.5) {
+          // 서로 엇갈린 네 방향의 잔물결 (법선만 흔든다. 파도 높이는 그대로)
+          r = vec2(0.80, 0.60) * cos(dot(q, vec2(0.80, 0.60)) * 1.9 + uTime * 2.1)
+            + vec2(-0.45, 0.89) * cos(dot(q, vec2(-0.45, 0.89)) * 2.7 - uTime * 1.7)
+            + vec2(0.97, -0.26) * cos(dot(q, vec2(0.97, -0.26)) * 1.3 + uTime * 1.3)
+            + vec2(0.28, 0.96) * cos(dot(q, vec2(0.28, 0.96)) * 3.7 - uTime * 2.6) * 0.6;
+          r *= 0.032 * uRipple * (1.0 - 0.85 * smoothstep(40.0, 260.0, d));
+        }
         vec3 N = normalize(vec3(-g.x - r.x, 1.0, -g.y - r.y));
         vec3 V = normalize(cameraPosition - vWorld);
         float fres = pow(1.0 - max(dot(N, V), 0.0), 3.0);
@@ -91,7 +101,6 @@ export function createWater(o: WaterOptions, size: number, segments: number) {
         vec3 H = normalize(normalize(uSunDir) + V);
         col += vec3(1.0, 0.95, 0.82) * pow(max(dot(N, H), 0.0), 220.0) * 1.6 * uSpark;
         col = mix(col, vec3(1.0), smoothstep(0.62, 1.0, vH) * uFoam);
-        float d = length(cameraPosition - vWorld);
         col = mix(col, uHorizon, smoothstep(uFogNear, uFogFar, d));
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
@@ -102,14 +111,6 @@ export function createWater(o: WaterOptions, size: number, segments: number) {
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(size, size, segments, segments).rotateX(-Math.PI / 2), material);
   mesh.frustumCulled = false;
   return mesh;
-}
-
-// 금속·유광 재질이 반사할 환경맵 (없으면 금색이 검게 보인다)
-export function createEnvironment(renderer: THREE.WebGLRenderer) {
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  const env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  pmrem.dispose();
-  return env;
 }
 
 // 레이스용 환경맵: 맑은 하늘 + 눈부신 태양 + 뭉게구름 + 바다. 유광 선체에 수평선과 태양이 비쳐 보인다

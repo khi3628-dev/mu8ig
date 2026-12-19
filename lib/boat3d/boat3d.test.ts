@@ -1,23 +1,12 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { CATALOG, type ItemId } from "@/lib/boat/paradise";
 import { TRACK_HALF, createCourse } from "@/lib/boat/race";
-import { PLAYER_STYLE, createItemModel, createJetSki } from "./models";
+import { PLAYER_STYLE, createJetSki } from "./models";
 import { chop, createHop, stepHop } from "./bounce";
 import { boundaryPoints } from "./track";
 import { waveHeight } from "./water";
 
 describe("3D 모델", () => {
-  it("모든 시설 모델이 한 칸(1×1) 안에 들어온다", () => {
-    for (const id of Object.keys(CATALOG) as ItemId[]) {
-      const size = new THREE.Box3().setFromObject(createItemModel(id), true).getSize(new THREE.Vector3());
-      expect(size.x, `${id} x`).toBeGreaterThan(0.1);
-      expect(size.x, `${id} x`).toBeLessThanOrEqual(1.3);
-      expect(size.z, `${id} z`).toBeLessThanOrEqual(1.3);
-      expect(size.y, `${id} y`).toBeLessThanOrEqual(1.4);
-    }
-  });
-
   it("제트스키는 앞(+x)으로 긴 모양이다", () => {
     const { group } = createJetSki(PLAYER_STYLE);
     const size = new THREE.Box3().setFromObject(group).getSize(new THREE.Vector3());
