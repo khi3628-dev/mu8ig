@@ -1,0 +1,238 @@
+/* 요트 파라다이스 레이싱 — 게임 화면 디자인 규칙 (프리미엄 아케이드: 짙은 남색 + 금색 + 청록 신호색).
+   배치는 Tailwind 유틸리티로, 겉모습(패널·버튼·글꼴·움직임)은 여기 yp-* 클래스로 통일한다. */
+
+@font-face { font-family: "YP Pretendard"; font-weight: 500; font-display: swap; src: url("/boat/fonts/pretendard-500.woff2") format("woff2"); }
+@font-face { font-family: "YP Pretendard"; font-weight: 700; font-display: swap; src: url("/boat/fonts/pretendard-700.woff2") format("woff2"); }
+@font-face { font-family: "YP Pretendard"; font-weight: 800; font-display: swap; src: url("/boat/fonts/pretendard-800.woff2") format("woff2"); }
+@font-face { font-family: "YP Black Han"; font-weight: 400; font-display: swap; src: url("/boat/fonts/blackhan.woff2") format("woff2"); }
+@font-face { font-family: "YP Barlow"; font-weight: 600; font-style: italic; font-display: swap; src: url("/boat/fonts/barlowc-600i.woff2") format("woff2"); }
+@font-face { font-family: "YP Barlow"; font-weight: 800; font-style: italic; font-display: swap; src: url("/boat/fonts/barlowc-800i.woff2") format("woff2"); }
+
+.yp-root {
+  --yp-bg-0: #040814;
+  --yp-bg-1: #081226;
+  --yp-bg-2: #0e1d3a;
+  --yp-bg-3: #17305c;
+  --yp-line: rgba(160, 190, 255, 0.16);
+  --yp-line-strong: rgba(196, 214, 255, 0.34);
+  --yp-ink: #f4f7ff;
+  --yp-ink-2: #b9c6e4;
+  --yp-ink-3: #8192b8;
+  --yp-gold-1: #fff0c2;
+  --yp-gold-2: #f8cf5a;
+  --yp-gold-3: #e3a82b;
+  --yp-gold-4: #a8741a;
+  --yp-cyan: #45e3ff;
+  --yp-red: #ff5d62;
+  --yp-green: #3fe0a0;
+  --yp-gold-grad: linear-gradient(180deg, #fff3c9 0%, #f8cf5a 38%, #e3a82b 74%, #c98b1c 100%);
+  --yp-panel-fill: linear-gradient(180deg, rgba(20, 38, 76, 0.86), rgba(8, 18, 38, 0.92));
+  --yp-font: "YP Pretendard", "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
+  --yp-font-num: "YP Barlow", "YP Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
+  --yp-font-display: "YP Black Han", "YP Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
+  --yp-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  font-family: var(--yp-font);
+  font-weight: 500;
+  color: var(--yp-ink);
+  background: var(--yp-bg-0);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+.yp-root button { font-family: inherit; }
+
+/* ── 글자 ───────────────────────────────────────────── */
+.yp-num { font-family: var(--yp-font-num); font-style: italic; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: 0.01em; }
+.yp-label { font-family: var(--yp-font-num); font-style: italic; font-weight: 600; text-transform: uppercase; letter-spacing: 0.14em; }
+.yp-display { font-family: var(--yp-font-display); font-weight: 400; letter-spacing: -0.01em; }
+.yp-gold-text { background: var(--yp-gold-grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.yp-dim { color: var(--yp-ink-2); }
+.yp-faint { color: var(--yp-ink-3); }
+
+/* ── 패널: 왼쪽 위·오른쪽 아래 모서리를 깎고 얇은 테두리를 두른다 ── */
+.yp-panel {
+  --c: 12px;
+  position: relative;
+  isolation: isolate;
+  background: linear-gradient(180deg, var(--yp-line-strong), var(--yp-line));
+  clip-path: polygon(var(--c) 0, 100% 0, 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, 0 100%, 0 var(--c));
+}
+.yp-panel::before {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  z-index: -1;
+  background: var(--yp-panel-fill);
+  clip-path: polygon(calc(var(--c) - 0.5px) 0, 100% 0, 100% calc(100% - var(--c) + 0.5px), calc(100% - var(--c) + 0.5px) 100%, 0 100%, 0 calc(var(--c) - 0.5px));
+}
+.yp-panel--solid::before { background: linear-gradient(180deg, #12244a, #081226); }
+.yp-panel--gold { background: var(--yp-gold-grad); }
+.yp-panel--sm { --c: 8px; }
+.yp-panel-title { display: flex; align-items: center; gap: 8px; font-family: var(--yp-font-num); font-style: italic; font-weight: 600; font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--yp-ink-2); }
+.yp-panel-title::before { content: ""; width: 14px; height: 3px; background: var(--yp-gold-2); transform: skewX(-24deg); }
+
+/* ── 버튼: 사선으로 깎은 금색 주 버튼 ─────────────────── */
+.yp-btn-wrap { display: inline-flex; filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.45)); }
+.yp-btn-wrap--block { display: flex; width: 100%; }
+.yp-btn-wrap--glow { filter: drop-shadow(0 0 18px rgba(248, 207, 90, 0.45)) drop-shadow(0 8px 16px rgba(0, 0, 0, 0.5)); }
+.yp-btn {
+  --s: 12px;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: inline-flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5em;
+  min-height: 46px;
+  padding: 0 28px;
+  border: 0;
+  font-family: var(--yp-font-num);
+  font-style: italic;
+  font-weight: 800;
+  font-size: 18px;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  color: #1c1403;
+  background: var(--yp-gold-grad);
+  clip-path: polygon(var(--s) 0, 100% 0, calc(100% - var(--s)) 100%, 0 100%);
+  cursor: pointer;
+  transition: filter 0.16s var(--yp-ease), transform 0.08s var(--yp-ease);
+}
+.yp-btn::before { content: ""; position: absolute; inset: 0 0 52% 0; z-index: -1; background: linear-gradient(180deg, rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0)); }
+.yp-btn::after { content: ""; position: absolute; top: 0; bottom: 0; left: -40%; width: 30%; z-index: -1; background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.75), transparent); transform: skewX(-20deg) translateX(-200%); }
+.yp-btn:hover::after, .yp-btn--shine::after { animation: yp-sheen 2.6s var(--yp-ease) infinite; }
+.yp-btn:hover { filter: brightness(1.08); }
+.yp-btn:active { transform: translateY(1px) scale(0.99); filter: brightness(0.96); }
+.yp-btn:focus-visible { outline: none; filter: brightness(1.12); box-shadow: inset 0 0 0 2px #fff; }
+.yp-btn:disabled { cursor: not-allowed; filter: grayscale(0.75) brightness(0.62); }
+.yp-btn:disabled::after { animation: none; }
+.yp-btn--lg { min-height: 60px; padding: 0 44px; font-size: 24px; --s: 16px; }
+.yp-btn--sm { min-height: 34px; padding: 0 16px; font-size: 14px; --s: 8px; }
+.yp-btn--white { color: #0a1226; background: linear-gradient(180deg, #ffffff, #d9e3f8); }
+.yp-btn--ghost { color: var(--yp-ink); background: linear-gradient(180deg, rgba(210, 225, 255, 0.5), rgba(160, 190, 255, 0.22)); }
+.yp-btn--ghost::before { inset: 1px; background: linear-gradient(180deg, #17305c, #0c1a36); clip-path: polygon(var(--s) 0, 100% 0, calc(100% - var(--s)) 100%, 0 100%); }
+.yp-btn--ghost::after { display: none; }
+.yp-btn--ghost:hover { filter: brightness(1.25); }
+
+/* 아이콘만 있는 네모 버튼 (소리, 닫기 등) */
+.yp-iconbtn { display: inline-grid; place-items: center; width: 40px; height: 40px; border: 0; color: var(--yp-ink); background: rgba(8, 18, 38, 0.72); box-shadow: inset 0 0 0 1px var(--yp-line-strong); clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px); cursor: pointer; transition: background 0.16s; }
+.yp-iconbtn:hover { background: rgba(23, 48, 92, 0.9); }
+.yp-iconbtn:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--yp-cyan); }
+
+/* ── 탭 ─────────────────────────────────────────────── */
+.yp-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 2px; background: rgba(4, 8, 20, 0.6); }
+.yp-tab { position: relative; min-height: 36px; border: 0; padding: 0 6px; font-family: var(--yp-font-num); font-style: italic; font-weight: 800; font-size: 14px; letter-spacing: 0.08em; color: var(--yp-ink-3); background: transparent; cursor: pointer; transition: color 0.16s, background 0.16s; }
+.yp-tab:hover { color: var(--yp-ink); background: rgba(255, 255, 255, 0.05); }
+.yp-tab[aria-selected="true"] { color: #1c1403; background: var(--yp-gold-grad); clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%); }
+.yp-tab:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--yp-cyan); }
+.yp-tab-dot { position: absolute; top: 5px; right: 8px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; font-size: 11px; line-height: 16px; font-style: normal; color: #fff; background: var(--yp-red); }
+
+/* ── 진행 막대 (칸으로 나뉜 것 / 이어진 것) ───────────── */
+.yp-pips { display: inline-flex; gap: 3px; }
+.yp-pip { width: 14px; height: 7px; background: rgba(255, 255, 255, 0.14); transform: skewX(-24deg); }
+.yp-pip--on { background: var(--yp-gold-2); box-shadow: 0 0 8px rgba(248, 207, 90, 0.6); }
+.yp-meter { position: relative; height: 6px; overflow: hidden; background: rgba(255, 255, 255, 0.1); transform: skewX(-24deg); }
+.yp-meter > i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, var(--yp-gold-3), var(--yp-gold-1)); transition: width 0.5s var(--yp-ease); }
+
+/* ── 화폐 ───────────────────────────────────────────── */
+.yp-coin { display: inline-block; width: 1em; height: 1em; flex: none; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff6d6 0%, #f8cf5a 38%, #c98b1c 78%, #8a5a0c 100%); box-shadow: inset 0 0 0 0.09em rgba(120, 76, 8, 0.75), inset 0 0 0 0.17em rgba(255, 240, 194, 0.55); vertical-align: -0.12em; }
+.yp-coin--img { border-radius: 0; background: center / contain no-repeat; box-shadow: none; }
+.yp-cr { display: inline-flex; align-items: center; gap: 0.3em; font-family: var(--yp-font-num); font-style: italic; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--yp-gold-2); white-space: nowrap; }
+
+/* ── 고르는 카드 (건설 도구·스킨) ─────────────────────── */
+.yp-card { position: relative; isolation: isolate; border: 0; padding: 1px; text-align: left; color: var(--yp-ink); background: var(--yp-line); clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px); cursor: pointer; transition: transform 0.16s var(--yp-ease), background 0.16s; }
+.yp-card::before { content: ""; position: absolute; inset: 1px; z-index: -1; background: linear-gradient(180deg, #14264c, #0a1630); clip-path: polygon(7.5px 0, 100% 0, 100% calc(100% - 7.5px), calc(100% - 7.5px) 100%, 0 100%, 0 7.5px); }
+.yp-card:hover { background: var(--yp-line-strong); transform: translateY(-2px); }
+.yp-card[aria-pressed="true"], .yp-card--on { background: var(--yp-gold-grad); transform: translateY(-3px); }
+.yp-card[aria-pressed="true"]::before, .yp-card--on::before { background: linear-gradient(180deg, #2a3f6e, #12244a); }
+.yp-card:focus-visible { outline: none; background: var(--yp-cyan); }
+.yp-card--off { opacity: 0.5; }
+
+/* 그림이 아직 없는 자리: 점선 상자 + 이름 */
+.yp-ph { display: grid; place-items: center; border: 1px dashed var(--yp-line-strong); color: var(--yp-ink-3); font-size: 10px; line-height: 1.1; text-align: center; background: rgba(255, 255, 255, 0.03); }
+
+/* ── 바탕 ───────────────────────────────────────────── */
+.yp-backdrop { background:
+    radial-gradient(120% 80% at 50% -10%, rgba(40, 96, 190, 0.5), transparent 60%),
+    radial-gradient(90% 70% at 100% 100%, rgba(26, 150, 190, 0.22), transparent 60%),
+    repeating-linear-gradient(115deg, rgba(255, 255, 255, 0.022) 0 2px, transparent 2px 22px),
+    linear-gradient(180deg, #0a1a3a, #040814 70%);
+}
+.yp-scroll { scrollbar-width: thin; scrollbar-color: rgba(160, 190, 255, 0.35) transparent; }
+.yp-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+.yp-scroll::-webkit-scrollbar-thumb { background: rgba(160, 190, 255, 0.35); }
+
+/* ── 설정 슬라이더 ──────────────────────────────────── */
+.yp-range { width: 100%; height: 22px; appearance: none; -webkit-appearance: none; background: transparent; cursor: pointer; }
+.yp-range::-webkit-slider-runnable-track { height: 6px; background: linear-gradient(90deg, var(--yp-gold-2) var(--v, 50%), rgba(255, 255, 255, 0.14) var(--v, 50%)); transform: skewX(-24deg); }
+.yp-range::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 20px; margin-top: -7px; background: #fff; transform: skewX(-12deg); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5); }
+.yp-range::-moz-range-track { height: 6px; background: rgba(255, 255, 255, 0.14); }
+.yp-range::-moz-range-progress { height: 6px; background: var(--yp-gold-2); }
+.yp-range::-moz-range-thumb { width: 14px; height: 20px; border: 0; border-radius: 0; background: #fff; }
+
+/* ── 창(모달)·알림 ──────────────────────────────────── */
+.yp-scrim { background: rgba(2, 6, 16, 0.78); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.yp-toast { padding: 9px 22px; font-weight: 700; font-size: 14px; color: var(--yp-ink); background: linear-gradient(180deg, #17305c, #0a1630); box-shadow: inset 0 0 0 1px var(--yp-line-strong), 0 10px 30px rgba(0, 0, 0, 0.5); clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%); animation: yp-rise 0.24s var(--yp-ease) both; }
+
+/* ── 타이틀 로고 ────────────────────────────────────── */
+.yp-logo { display: inline-block; transform: skewX(-8deg); text-align: left; line-height: 0.92; filter: drop-shadow(0 6px 0 rgba(4, 8, 20, 0.55)) drop-shadow(0 18px 30px rgba(0, 0, 0, 0.6)); }
+.yp-logo-kicker { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; font-family: var(--yp-font-num); font-style: italic; font-weight: 600; font-size: clamp(11px, 1.5vw, 15px); letter-spacing: 0.32em; color: var(--yp-gold-1); }
+.yp-logo-kicker::before, .yp-logo-kicker::after { content: ""; height: 2px; background: var(--yp-gold-2); }
+.yp-logo-kicker::before { width: 28px; }
+.yp-logo-kicker::after { flex: 1; min-width: 28px; background: linear-gradient(90deg, var(--yp-gold-2), transparent); }
+.yp-logo-main { display: block; font-family: var(--yp-font-display); font-size: clamp(40px, 8.4vw, 104px); letter-spacing: -0.02em; color: #fff; background: linear-gradient(180deg, #ffffff 30%, #cfe1ff 100%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; white-space: nowrap; }
+.yp-logo-sub { display: flex; align-items: center; gap: 14px; margin-top: 4px; font-family: var(--yp-font-display); font-size: clamp(30px, 6vw, 76px); letter-spacing: 0.02em; white-space: nowrap; }
+.yp-logo-sub > span { background: var(--yp-gold-grad); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+.yp-logo-sub::after { content: ""; flex: 1; height: 0.16em; min-width: 40px; background: linear-gradient(90deg, var(--yp-cyan), rgba(69, 227, 255, 0)); transform: skewX(-30deg); }
+.yp-title-art { position: absolute; inset: -2%; background: center / cover no-repeat; animation: yp-drift 22s ease-in-out infinite alternate; }
+
+/* ── 섬 보드 (그림 타일) ────────────────────────────── */
+.yp-iso { display: block; width: 100%; height: 100%; touch-action: manipulation; }
+.yp-iso-cell { cursor: pointer; fill: transparent; stroke: transparent; transition: fill 0.12s; }
+.yp-iso-cell:hover, .yp-iso-cell:focus-visible { fill: rgba(255, 255, 255, 0.28); outline: none; }
+.yp-iso-hint { fill: rgba(69, 227, 255, 0.2); stroke: var(--yp-cyan); stroke-width: 1.5; stroke-dasharray: 5 4; pointer-events: none; animation: yp-blink 1.6s ease-in-out infinite; }
+.yp-iso-hint--sell { fill: rgba(255, 93, 98, 0.22); stroke: var(--yp-red); }
+.yp-iso-drop { animation: yp-drop 0.42s var(--yp-ease) both; transform-box: fill-box; transform-origin: 50% 100%; }
+
+/* ── 레이스 계기판 ──────────────────────────────────── */
+.yp-hud-block { position: relative; isolation: isolate; padding: 8px 16px 8px 18px; background: linear-gradient(180deg, rgba(10, 22, 48, 0.86), rgba(4, 8, 20, 0.86)); clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%); }
+.yp-hud-block::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--yp-gold-grad); }
+.yp-hud-block--center { padding: 6px 28px; clip-path: polygon(14px 0, calc(100% - 14px) 0, 100% 100%, 0 100%); }
+.yp-hud-block--center::before { display: none; }
+.yp-pos { font-size: 64px; line-height: 0.82; }
+.yp-pos sup { font-size: 0.36em; vertical-align: 1.1em; margin-left: 2px; color: var(--yp-gold-2); }
+.yp-touch { display: grid; place-items: center; width: 68px; height: 68px; border: 0; border-radius: 50%; color: #fff; font-family: var(--yp-font-num); font-style: italic; font-weight: 800; font-size: 15px; background: radial-gradient(circle at 50% 30%, rgba(60, 100, 170, 0.75), rgba(8, 18, 38, 0.8)); box-shadow: inset 0 0 0 2px rgba(196, 214, 255, 0.45), 0 6px 16px rgba(0, 0, 0, 0.4); -webkit-user-select: none; user-select: none; touch-action: none; }
+.yp-touch:active, .yp-touch--on { background: radial-gradient(circle at 50% 30%, #fff3c9, #e3a82b); color: #1c1403; box-shadow: inset 0 0 0 2px #fff, 0 0 22px rgba(248, 207, 90, 0.7); }
+.yp-touch--gas { width: 86px; height: 86px; box-shadow: inset 0 0 0 3px var(--yp-gold-2), 0 6px 16px rgba(0, 0, 0, 0.4); }
+.yp-touch--sm { width: 54px; height: 54px; font-size: 13px; }
+.yp-lamp { width: 44px; height: 44px; border-radius: 50%; background: #1b2236; box-shadow: inset 0 0 0 3px #0a1020, inset 0 6px 10px rgba(0, 0, 0, 0.6); }
+.yp-lamp--red { background: radial-gradient(circle at 40% 35%, #ffb3b3, #ff3b3b 45%, #a40d0d); box-shadow: 0 0 30px rgba(255, 59, 59, 0.9), inset 0 0 0 3px #0a1020; }
+.yp-lamp--go { background: radial-gradient(circle at 40% 35%, #d2ffe9, #2fe08f 45%, #0c8a4c); box-shadow: 0 0 30px rgba(47, 224, 143, 0.9), inset 0 0 0 3px #0a1020; }
+.yp-hud-strip { padding: 5px 16px 5px 12px; background: rgba(4, 8, 20, 0.72); clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 100%, 0 100%); }
+.yp-hud-call { padding: 8px 22px; color: #1c1403; background: var(--yp-gold-grad); clip-path: polygon(12px 0, 100% 0, calc(100% - 12px) 100%, 0 100%); filter: drop-shadow(0 0 14px rgba(248, 207, 90, 0.6)); }
+.yp-minimap { padding: 3px; background: rgba(4, 8, 20, 0.72); box-shadow: inset 0 0 0 1px var(--yp-line-strong); clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
+.yp-gantry { padding: 12px 20px; background: linear-gradient(180deg, #17233f, #070c18); box-shadow: inset 0 0 0 1px var(--yp-line-strong), 0 16px 40px rgba(0, 0, 0, 0.55); clip-path: polygon(12px 0, calc(100% - 12px) 0, 100% 100%, 0 100%); }
+.yp-gear { display: inline-block; min-width: 20px; padding: 0 5px; font-family: var(--yp-font-num); font-style: italic; font-weight: 800; font-size: 13px; line-height: 17px; text-align: center; color: rgba(255, 255, 255, 0.3); transform: skewX(-12deg); }
+.yp-gear--on { color: #1c1403; background: var(--yp-gold-grad); }
+.yp-gear--r { color: #1c1403; background: #ff9f43; }
+.yp-touch--steer { width: 76px; height: 76px; }
+.yp-key { display: inline-block; min-width: 20px; margin: 0 2px; padding: 1px 5px; border: 1px solid var(--yp-line-strong); font-family: var(--yp-font-num); font-style: italic; font-weight: 800; font-size: 12px; line-height: 16px; text-align: center; color: var(--yp-ink); background: rgba(255, 255, 255, 0.06); }
+
+/* ── 움직임 ─────────────────────────────────────────── */
+.yp-rise { animation: yp-rise 0.5s var(--yp-ease) both; }
+.yp-rise-2 { animation: yp-rise 0.5s 0.12s var(--yp-ease) both; }
+.yp-rise-3 { animation: yp-rise 0.5s 0.24s var(--yp-ease) both; }
+.yp-pop { animation: yp-pop 0.36s var(--yp-ease) both; }
+.yp-pulse { animation: yp-pulse 1.1s ease-in-out infinite; }
+@keyframes yp-sheen { 0% { transform: skewX(-20deg) translateX(-200%); } 55%, 100% { transform: skewX(-20deg) translateX(620%); } }
+@keyframes yp-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes yp-pop { 0% { opacity: 0; transform: scale(0.86); } 60% { opacity: 1; transform: scale(1.04); } 100% { transform: none; } }
+@keyframes yp-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+@keyframes yp-blink { 0%, 100% { opacity: 0.95; } 50% { opacity: 0.45; } }
+@keyframes yp-drop { 0% { opacity: 0; transform: translateY(-26px) scale(0.9); } 60% { opacity: 1; transform: translateY(3px) scale(1.03); } 100% { transform: none; } }
+@keyframes yp-drift { from { transform: scale(1.02) translate3d(0, 0, 0); } to { transform: scale(1.08) translate3d(-1.2%, -1%, 0); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .yp-root *, .yp-root *::before, .yp-root *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}

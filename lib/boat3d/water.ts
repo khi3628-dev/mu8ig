@@ -112,6 +112,48 @@ export function createEnvironment(renderer: THREE.WebGLRenderer) {
   return env;
 }
 
+// 레이스용 환경맵: 맑은 하늘 + 눈부신 태양 + 뭉게구름 + 바다. 유광 선체에 수평선과 태양이 비쳐 보인다
+export function createOceanEnvironment(renderer: THREE.WebGLRenderer) {
+  const scene = new THREE.Scene();
+  const dome = new THREE.SphereGeometry(60, 48, 32);
+  const pos = dome.attributes.position;
+  const col = new Float32Array(pos.count * 3);
+  const top = new THREE.Color(0x2a7fd6), haze = new THREE.Color(0xdff1fb), sea = new THREE.Color(0x1aa3b8), deep = new THREE.Color(0x06324f);
+  const c = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i) / 60;
+    if (y >= 0) c.copy(haze).lerp(top, Math.pow(y, 0.45)).multiplyScalar(1.15);
+    else c.copy(sea).lerp(deep, Math.pow(-y, 0.5)).multiplyScalar(0.8);
+    c.toArray(col, i * 3);
+  }
+  dome.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  scene.add(new THREE.Mesh(dome, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
+  // 태양은 화면에 보이는 밝기보다 훨씬 세게 넣어야 흐려진 뒤에도 반짝임이 남는다
+  const sun = new THREE.Mesh(new THREE.SphereGeometry(3.2, 16, 12), new THREE.MeshBasicMaterial({ color: new THREE.Color(60, 54, 42) }));
+  sun.position.copy(SUN_DIR).multiplyScalar(50);
+  scene.add(sun);
+  const cloud = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 1.5, 1.5) });
+  const blob = new THREE.SphereGeometry(1, 12, 8);
+  for (let k = 0; k < 14; k++) {
+    const a = k * 2.399 + 0.6, h = 0.1 + ((k * 37) % 10) * 0.035;
+    const m = new THREE.Mesh(blob, cloud);
+    m.position.set(Math.cos(a) * 50, h * 50, Math.sin(a) * 50);
+    m.scale.set(6 + (k % 4) * 2.5, 2.2 + (k % 3), 6 + (k % 5) * 2);
+    m.lookAt(0, 0, 0);
+    scene.add(m);
+  }
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const env = pmrem.fromScene(scene, 0.03, 0.1, 200).texture;
+  pmrem.dispose();
+  scene.traverse((o) => {
+    if (o instanceof THREE.Mesh) {
+      o.geometry.dispose();
+      o.material.dispose();
+    }
+  });
+  return env;
+}
+
 export function createSky() {
   const material = new THREE.ShaderMaterial({
     side: THREE.BackSide,

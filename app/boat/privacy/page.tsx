@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: "개인정보처리방침 · 요트 �
 // 본문은 게임 안 창과 같이 쓴다 (components/boat/PrivacyPolicy.tsx)
 export default function PrivacyPage() {
   return (
-    <main className="mx-auto max-w-2xl space-y-5 p-6">
+    <main className="mx-auto max-w-2xl space-y-5 p-6 text-slate-800">
       <PrivacyPolicy />
       <a href="/boat3d" className="inline-block rounded bg-slate-900 px-4 py-2 text-sm font-bold text-white">게임으로 돌아가기</a>
     </main>

@@ -10,7 +10,7 @@ tools: Agent, Read, Grep, Glob, Bash
 |---|---|
 | core-rules | `lib/boat/{race,paradise,ghost}.ts` 와 그 테스트 |
 | web-2d | `components/boat/*`, `app/boat/*` |
-| web-3d | `components/boat3d/{BoatApp3D,RaceView3D,ParadiseBoard3D}.tsx`, `lib/boat3d/{water,track,models,bounce}.ts`, `app/boat3d/*` |
+| web-3d | `components/boat3d/{BoatApp3D,RaceView3D,RaceHud}.tsx`, `lib/boat3d/{water,track,models,bounce}.ts`, `app/boat3d/*` |
 | sound | `lib/boat3d/sfx.ts`, `components/boat3d/raceAudio.ts`, `docs/boat-sound-prompts.md`, `public/boat/sfx/*`, `unreal/.../Core/YPSynth.*` |
 | art-assets | `public/boat/*.webp`, `lib/boat/art.ts` |
 | ue-core | `unreal/YachtParadise/Source/YachtParadise/Core/*`(YPSynth 제외), `unreal/YachtParadise/Tests/*` |

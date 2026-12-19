@@ -5,10 +5,11 @@
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { getLocale, t } from "@/lib/boat/i18n";
+import { Btn } from "./ui";
 
 export function PrivacyPolicy() {
   return (
-    <div className="space-y-5 text-sm leading-7 text-slate-800">
+    <div className="space-y-5 text-sm leading-7">
       <h1 className="text-2xl font-black">개인정보처리방침</h1>
       <p>요트 파라다이스 레이싱(이하 &ldquo;게임&rdquo;)은 회원가입 없이 이용하며, 운영자는 이름·이메일 등 개인을 알아볼 수 있는 정보를 직접 수집하지 않습니다.</p>
 
@@ -26,7 +27,7 @@ export function PrivacyPolicy() {
 
       <h2 className="text-lg font-bold">5. 문의</h2>
       <p>개인정보 관련 문의: 운영자 연락처를 출시 전에 기재합니다.</p>
-      <p className="text-xs text-slate-500">시행일: 출시일에 맞춰 기재</p>
+      <p className="text-xs opacity-60">시행일: 출시일에 맞춰 기재</p>
     </div>
   );
 }
@@ -44,14 +45,12 @@ export function PrivacyLink({ className }: { className: string }) {
           <div
             role="dialog"
             aria-label={t(L, "privacy")}
-            className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/70 p-4"
+            className="yp-root yp-scrim fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4"
             onClick={() => setOpen(false)}
           >
-            <div className="my-auto w-full max-w-2xl rounded-md bg-white p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
-              <PrivacyPolicy />
-              <button type="button" onClick={() => setOpen(false)} className="mt-5 rounded bg-slate-900 px-4 py-2 text-sm font-bold text-white">
-                {t(L, "close")}
-              </button>
+            <div className="yp-panel yp-panel--solid my-auto w-full max-w-2xl p-6 text-left" onClick={(e) => e.stopPropagation()}>
+              <div className="break-keep text-[var(--yp-ink-2)]"><PrivacyPolicy /></div>
+              <div className="mt-5"><Btn size="sm" variant="white" onClick={() => setOpen(false)}>{t(L, "close")}</Btn></div>
             </div>
           </div>,
           document.body,

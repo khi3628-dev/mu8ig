@@ -25,14 +25,15 @@ fs.mkdirSync(out, { recursive: true });
 
 const dataUri = (file, mime) => `data:${mime};base64,${fs.readFileSync(file).toString("base64")}`;
 
-// lib/boat/art.ts의 "/boat/*.webp" → data URI
+// lib/boat/art.ts의 "/boat/**.webp|png|jpg" → data URI
+const IMG_MIME = { webp: "image/webp", png: "image/png", jpg: "image/jpeg" };
 const inlineArt = {
   name: "inlineArt",
   setup(b) {
     b.onLoad({ filter: /lib\/boat\/art\.ts$/ }, (a) => ({
       contents: fs
         .readFileSync(a.path, "utf8")
-        .replace(/"\/boat\/([a-z]+)\.webp"/g, (_, n) => `"${dataUri(`${repo}/public/boat/${n}.webp`, "image/webp")}"`),
+        .replace(/"\/boat\/([a-z0-9/_-]+)\.(webp|png|jpg)"/g, (_, n, ext) => `"${dataUri(`${repo}/public/boat/${n}.${ext}`, IMG_MIME[ext])}"`),
       loader: "ts",
     }));
   },
@@ -68,6 +69,7 @@ const js = await esbuild.build({
   format: "iife",
   jsx: "automatic",
   plugins: [inlineArt, inlineMusic],
+  loader: { ".css": "empty" }, // game.css는 아래에서 글꼴을 넣어 따로 붙인다
   alias: { "@": repo },
   target: "es2020",
   define: {
@@ -81,6 +83,13 @@ const js = await esbuild.build({
 const cssInput = `@import "tailwindcss" source(none);\n@source "${repo}/components/boat";\n@source "${repo}/components/boat3d";`;
 const css = await postcss([tailwind({ base: repo, optimize: { minify: true } })]).process(cssInput, { from: path.join(repo, "play.css") });
 
+// 게임 디자인 CSS: 글꼴(woff2)을 data URI로 넣는다
+const gameCss = fs
+  .readFileSync(`${repo}/components/boat/game.css`, "utf8")
+  .replace(/url\("\/boat\/fonts\/([a-z0-9-]+\.woff2)"\)/g, (_, f) => `url("${dataUri(`${repo}/public/boat/fonts/${f}`, "font/woff2")}")`);
+if (gameCss.includes('url("/boat/')) throw new Error("game.css에 묶이지 않은 파일 경로가 남음 — 이 스크립트를 같이 고칠 것");
+const gameCssMin = (await esbuild.transform(gameCss, { loader: "css", minify: true })).code;
+
 const html = `<!doctype html>
 <html lang="ko">
 <head>
@@ -88,12 +97,13 @@ const html = `<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Yacht Paradise Racing</title>
 <style>
-:root { --sea: #0369a1; color-scheme: dark; }
+:root { color-scheme: dark; }
 html, body, #root { height: 100%; margin: 0; }
-body { background: var(--sea); color: #fff; font-family: system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; overflow: hidden; }
+body { background: #040814; color: #fff; font-family: system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; overflow: hidden; }
 #root .h-screen { height: 100%; }
 </style>
 <style>${css.css}</style>
+<style>${gameCssMin}</style>
 </head>
 <body>
 <div id="root"></div>

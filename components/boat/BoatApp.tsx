@@ -4,14 +4,16 @@ import { useCallback, useEffect, useRef, useState, type ComponentType } from "re
 import { FISH, type PlayerStats, type RacePerks, type RaceResult } from "@/lib/boat/race";
 import { formatTime, type GhostRun } from "@/lib/boat/ghost";
 import { applyBestRun, applyRaceReward, loadSave, playerStats, racePerks, type Save } from "@/lib/boat/paradise";
-import { ART, artBg } from "@/lib/boat/art";
+import { ART, BG_ART, RACER_ART, artBg } from "@/lib/boat/art";
 import { fishName, getLocale, missionText, racerName, t } from "@/lib/boat/i18n";
-import ParadiseView, { type BoardProps } from "./ParadiseView";
+import ParadiseView from "./ParadiseView";
 import RaceView from "./RaceView";
 import { music } from "./music";
 import MetaPanel, { DailyModal } from "./MetaPanel";
 import { PrivacyLink } from "./PrivacyPolicy";
 import { getPlatform, onAdAudio, type Platform } from "./platform";
+import { Btn, Cr, Icon, Panel, useCountUp } from "./ui";
+import "./game.css";
 import {
   claimDaily, dailyAvailable, interstitialDue, loadMeta, localDay, markInterstitial, missionDef, recordRace, refreshMissions,
   type MetaSave, type MissionKind,
@@ -81,14 +83,8 @@ export interface RaceScreenProps {
   onFinish: (r: RaceResult) => void;
 }
 
-// Race·board를 바꿔 끼우면 같은 진행 상황으로 다른 화면(3D 등)을 쓸 수 있다
-export default function BoatApp({
-  Race = RaceView,
-  board,
-}: {
-  Race?: ComponentType<RaceScreenProps>;
-  board?: (props: BoardProps) => React.ReactNode;
-}) {
+// Race를 바꿔 끼우면 같은 진행 상황으로 다른 레이스 화면(3D 등)을 쓸 수 있다
+export default function BoatApp({ Race = RaceView }: { Race?: ComponentType<RaceScreenProps> }) {
   const [save, setSave] = useState<Save>(readSave);
   const [meta, setMeta] = useState<MetaSave>(readMeta);
   const [screen, setScreen] = useState<Screen>({ kind: "title" });
@@ -200,15 +196,15 @@ export default function BoatApp({
   };
 
   return (
-    <div className="relative h-screen w-full select-none overflow-hidden bg-gradient-to-b from-sky-600 to-sky-800">
+    <div className="yp-root relative h-screen w-full select-none overflow-hidden">
       {screen.kind === "title" && <TitleView save={save} onStart={goParadise} />}
       {screen.kind === "paradise" && (
         <ParadiseView
           save={save}
+          skin={meta.skin}
           onChange={setSave}
           onRace={() => setScreen({ kind: "race", stats: playerStats(save), perks: racePerks(save), ghost: save.bestRun })}
-          board={board}
-          side={<MetaPanel meta={meta} money={save.money} platform={platform} onMeta={setMeta} onMoney={addMoney} />}
+          side={(garage) => <MetaPanel meta={meta} money={save.money} platform={platform} garage={garage} onMeta={setMeta} onMoney={addMoney} />}
         />
       )}
       {screen.kind === "paradise" && dailyAvailable(meta, today) && (
@@ -237,8 +233,8 @@ export default function BoatApp({
         />
       )}
       {notice && (
-        <div role="status" className="pointer-events-none absolute left-1/2 top-4 z-40 -translate-x-1/2 rounded-full bg-slate-950/90 px-4 py-2 text-sm font-bold text-white shadow-lg">
-          {notice}
+        <div role="status" className="pointer-events-none absolute inset-x-0 top-4 z-40 flex justify-center px-4">
+          <div className="yp-toast">{notice}</div>
         </div>
       )}
     </div>
@@ -247,25 +243,34 @@ export default function BoatApp({
 
 function TitleView({ save, onStart }: { save: Save; onStart: () => void }) {
   const L = getLocale();
+  const title = t(L, "gameTitle");
+  const cut = title.lastIndexOf(" ");
+  const [main, sub] = cut > 0 ? [title.slice(0, cut), title.slice(cut + 1)] : [title, ""];
   return (
-    <div className="relative flex h-full flex-col justify-end bg-cover bg-center" style={artBg(ART.title)}>
-      <div className="absolute inset-0 bg-gradient-to-t from-sky-950/90 via-sky-950/30 to-transparent" />
-      <div className="relative mx-auto w-full max-w-3xl space-y-4 p-6 pb-10 text-center text-white">
-        <div className="text-xs uppercase tracking-[0.3em] text-amber-200">Jet Ski Racing · Yacht Paradise</div>
-        <h1 className="text-4xl font-black drop-shadow-lg sm:text-6xl">{t(L, "gameTitle")}</h1>
-        <p className="text-sm text-sky-100 sm:text-base">{t(L, "tagline")}</p>
-        <button
-          onClick={onStart}
-          className="-skew-x-12 bg-white px-12 py-3 text-lg font-black italic tracking-wide text-slate-950 shadow-xl transition hover:bg-amber-200"
-        >
-          <span className="inline-block skew-x-12">{t(L, "start")}</span>
-        </button>
-        {save.races > 0 && (
-          <div className="text-xs text-sky-200">
-            CREDITS {save.money.toLocaleString()} · RACES {save.races} · BEST P{save.bestRank}
-          </div>
-        )}
-        <PrivacyLink className="mx-auto block text-[11px] text-sky-300/80 underline" />
+    <div className="relative flex h-full flex-col justify-end overflow-hidden">
+      <div className={`yp-title-art ${BG_ART.titleTall ? "portrait:hidden" : ""}`} style={artBg(ART.title)} />
+      {BG_ART.titleTall && <div className="yp-title-art landscape:hidden" style={artBg(BG_ART.titleTall)} />}
+      <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(4,8,20,0.5)_0%,rgba(4,8,20,0)_22%,rgba(4,8,20,0.1)_45%,rgba(4,8,20,0.86)_78%,#040814_100%)]" />
+      <div className="relative mx-auto flex w-full max-w-5xl flex-col items-center gap-5 px-5 pb-8 text-center sm:pb-10 landscape:max-lg:gap-3 landscape:max-lg:pb-4">
+        <h1 className="yp-logo yp-rise" aria-label={title}>
+          <span className="yp-logo-kicker">JET SKI GRAND PRIX</span>
+          <span className="yp-logo-main">{main}</span>
+          {sub && <span className="yp-logo-sub"><span>{sub}</span></span>}
+        </h1>
+        <p className="yp-dim yp-rise-2 max-w-md text-sm sm:text-base landscape:max-lg:hidden" style={{ textWrap: "balance" }}>{t(L, "tagline")}</p>
+        <div className="yp-rise-3">
+          <Btn size="lg" glow shine onClick={onStart}>{t(L, "start")}</Btn>
+        </div>
+        <div className="flex min-h-5 flex-wrap items-center justify-center gap-x-4 gap-y-1">
+          {save.races > 0 && (
+            <span className="yp-label flex items-center gap-3 text-xs text-[var(--yp-ink-2)]">
+              <Cr value={save.money} className="text-base" />
+              <span>RACES {save.races}</span>
+              <span>BEST P{save.bestRank}</span>
+            </span>
+          )}
+          <PrivacyLink className="yp-faint text-[11px] underline" />
+        </div>
       </div>
     </div>
   );
@@ -275,27 +280,23 @@ function TitleView({ save, onStart }: { save: Save; onStart: () => void }) {
 function RecordLine({ result }: { result: RaceResult }) {
   if (!result.run) return null;
   const best = result.bestBefore;
-  if (best === null) return <Tag tone="bg-sky-500">{t(getLocale(), "firstRecord")}</Tag>;
+  if (best === null) return <Tag tone="bg-[var(--yp-cyan)] text-[#04202a]">{t(getLocale(), "firstRecord")}</Tag>;
   if (result.run.time < best) {
-    return <Tag tone="bg-emerald-500">NEW RECORD · {formatTime(best)} → {formatTime(result.run.time)}</Tag>;
+    return <Tag tone="bg-[var(--yp-green)] text-[#03251a]">NEW RECORD · {formatTime(best)} → {formatTime(result.run.time)}</Tag>;
   }
   return <Tag tone="bg-white/15">BEST +{(result.run.time - best).toFixed(1)}s</Tag>;
 }
 
 function Tag({ tone, children }: { tone: string; children: React.ReactNode }) {
   return (
-    <div className={`mt-3 inline-block -skew-x-12 px-3 py-1 ${tone}`}>
-      <div className="skew-x-12 text-xs font-black italic tracking-wide">{children}</div>
-    </div>
+    <div className={`yp-label inline-block px-3 py-1 text-xs [clip-path:polygon(8px_0,100%_0,calc(100%-8px)_100%,0_100%)] ${tone}`}>{children}</div>
   );
 }
 
 // 시설 효과로 붙은 보너스 표시
 function BonusTag({ value }: { value: number }) {
-  return <span className="ml-2 text-[11px] font-bold tracking-wide text-amber-300">ISLAND +{Math.round(value * 100)}%</span>;
+  return <span className="yp-label ml-2 text-[11px] text-[var(--yp-cyan)]">ISLAND +{Math.round(value * 100)}%</span>;
 }
-
-const cr = (n: number) => `${n.toLocaleString()} CR`;
 
 // 첫 레이스에만 잠깐 띄우는 조작 안내
 function Tutorial() {
@@ -307,18 +308,20 @@ function Tutorial() {
   }, []);
   if (!show) return null;
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-[38%] z-20 flex justify-center px-4">
-      <div className="max-w-md rounded-md bg-slate-950/85 px-5 py-4 text-center text-sm leading-6 text-white shadow-2xl ring-1 ring-white/10">
-        <div className="mb-1 text-[11px] font-black tracking-[0.3em] text-amber-300">{t(L, "howTo")}</div>
-        <b>W/↑</b> {t(L, "tut1")} <b>S/↓</b> {t(L, "tut2")} <b>A D/← →</b> {t(L, "tut3")}
+    <div className="pointer-events-none absolute inset-x-0 top-[40%] z-20 flex justify-center px-4">
+      <Panel className="yp-panel--solid yp-pop max-w-md px-6 py-4 text-center text-sm leading-7">
+        <div className="yp-label mb-1 text-xs text-[var(--yp-gold-2)]">{t(L, "howTo")}</div>
+        <span className="yp-key">W</span> {t(L, "tut1")} <span className="yp-key">S</span> {t(L, "tut2")} <span className="yp-key">A</span><span className="yp-key">D</span> {t(L, "tut3")}
         <br />
         {t(L, "tutLine2")}
         <br />
-        <span className="text-white/60">{t(L, "tutLine3")}</span>
-      </div>
+        <span className="yp-faint">{t(L, "tutLine3")}</span>
+      </Panel>
     </div>
   );
 }
+
+const ORDINAL = ["ST", "ND", "RD", "TH", "TH", "TH"];
 
 function ResultView({
   result,
@@ -338,6 +341,7 @@ function ResultView({
   const [busy, setBusy] = useState(false);
   const [adMissed, setAdMissed] = useState(false);
   const total = result.prize + result.fishCoins;
+  const shownTotal = useCountUp(doubled ? total * 2 : total, 900);
   const watchForDouble = async () => {
     if (!platform || busy) return;
     setBusy(true);
@@ -354,85 +358,93 @@ function ResultView({
   const counts = new Map<number, number>();
   for (const i of result.caught) counts.set(i, (counts.get(i) ?? 0) + 1);
   const winnerTime = result.standings[0]?.time ?? null;
+  const podium = result.rank <= 3;
   const status = result.rank === 1 ? "WINNER" : result.finished ? "FINISHED" : t(L, "timeOverHalf");
+  const canDouble = platform?.rewardedAvailable && total > 0 && !doubled;
+  const hasFaces = Object.keys(RACER_ART).length > 0; // 레이서 얼굴 그림이 들어오면 순위표에 칸이 생긴다
   return (
-    <div className="flex h-full items-start justify-center overflow-y-auto bg-slate-950/50 p-4">
-      <div className="my-auto w-full max-w-md overflow-hidden rounded-md bg-slate-950/95 pb-5 text-white shadow-2xl ring-1 ring-white/10">
-        <div className="relative h-44 w-full bg-cover bg-top" style={artBg(result.rank <= 3 ? ART.podium : ART.ski)}>
-          <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/30 to-transparent" />
-          <div className="absolute bottom-3 left-5 flex items-end gap-3">
-            <div className="text-6xl font-black italic leading-none">P{result.rank}</div>
-            <div className={`pb-1 text-xs font-black tracking-[0.25em] ${result.rank === 1 ? "text-amber-300" : "text-white/70"}`}>
-              {status}
+    <div className="yp-backdrop yp-scroll flex h-full items-start justify-center overflow-y-auto p-3 sm:p-5">
+      <div className="yp-panel yp-panel--solid yp-rise my-auto grid w-full max-w-4xl gap-0 md:grid-cols-[1.05fr_1fr]">
+        {/* 왼쪽: 순위와 그림 */}
+        <div className="relative min-h-[220px] overflow-hidden md:min-h-[460px]">
+          <div className="absolute inset-0 bg-cover bg-top" style={artBg(podium ? ART.podium : ART.ski)} />
+          <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(4,8,20,0.15)_0%,rgba(4,8,20,0.2)_40%,rgba(4,8,20,0.94)_100%)]" />
+          <div className="absolute inset-x-5 bottom-4">
+            <div className="flex items-end gap-3">
+              <div className={`yp-num yp-pop text-[112px] leading-[0.8] md:text-[150px] ${podium ? "yp-gold-text" : ""}`}>
+                {result.rank}
+                <span className="text-[0.32em] tracking-wide">{ORDINAL[result.rank - 1] ?? "TH"}</span>
+              </div>
+              <div className="pb-2">
+                <div className={`yp-label text-sm ${result.rank === 1 ? "text-[var(--yp-gold-2)]" : "text-white/75"}`}>{status}</div>
+                <div className="yp-num text-3xl leading-none">{formatTime(result.time)}</div>
+              </div>
             </div>
-          </div>
-          <div className="absolute bottom-3 right-5 text-right">
-            <div className="text-[10px] font-bold tracking-[0.3em] text-white/60">TIME</div>
-            <div className="text-xl font-black italic tabular-nums">{formatTime(result.time)}</div>
+            <div className="mt-3"><RecordLine result={result} /></div>
           </div>
         </div>
-        <div className="px-5">
-          <RecordLine result={result} />
-        </div>
-        <ol className="mt-4 space-y-0.5 px-5 text-sm tabular-nums">
-          {result.standings.map((s, i) => (
-            <li
-              key={s.name}
-              className={`grid grid-cols-[2.5rem_1fr_auto] items-center px-3 py-1 ${
-                s.isPlayer ? "-skew-x-12 bg-amber-300 font-black text-slate-950" : "text-white/85"
-              }`}
-            >
-              <span className="italic">P{i + 1}</span>
-              <span>{s.isPlayer ? "YOU" : racerName(L, s.name)}</span>
-              <span className="italic">
-                {s.time === null ? "DNF" : i === 0 || winnerTime === null ? formatTime(s.time) : `+${(s.time - winnerTime).toFixed(1)}`}
+
+        {/* 오른쪽: 순위표·보상·버튼 */}
+        <div className="flex flex-col gap-3 p-4 sm:p-5">
+          <ol className="space-y-[3px] text-sm">
+            {result.standings.map((s, i) => {
+              const art = RACER_ART[s.isPlayer ? "you" : s.name];
+              return (
+                <li
+                  key={s.name}
+                  className={`grid ${hasFaces ? "grid-cols-[1.75rem_1.75rem_1fr_auto]" : "grid-cols-[1.75rem_1fr_auto]"} items-center gap-2 px-2.5 py-1 [clip-path:polygon(6px_0,100%_0,calc(100%-6px)_100%,0_100%)] ${
+                    s.isPlayer ? "bg-[image:var(--yp-gold-grad)] font-extrabold text-[#1c1403]" : "bg-white/[0.05]"
+                  }`}
+                >
+                  <span className="yp-num text-base">P{i + 1}</span>
+                  {hasFaces && (art ? <span className="h-7 w-7 bg-cover bg-top" style={artBg(art)} aria-hidden /> : <span className="h-7 w-7" aria-hidden />)}
+                  <span className="truncate font-bold">{s.isPlayer ? "YOU" : racerName(L, s.name)}</span>
+                  <span className="yp-num text-base">
+                    {s.time === null ? "DNF" : i === 0 || winnerTime === null ? formatTime(s.time) : `+${(s.time - winnerTime).toFixed(1)}`}
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+
+          <div className="space-y-1.5 border-t border-[var(--yp-line)] pt-3 text-sm">
+            <div className="flex items-center justify-between">
+              <span className="yp-label yp-dim text-xs">PRIZE{result.perks.prize > 0 && <BonusTag value={result.perks.prize} />}</span>
+              <Cr value={result.prize} className="text-lg" />
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="yp-label yp-dim min-w-0 truncate text-xs">
+                FISH{result.perks.fish > 0 && <BonusTag value={result.perks.fish} />}
+                <span className="yp-faint ml-2 normal-case tracking-normal" style={{ fontFamily: "var(--yp-font)", fontStyle: "normal" }}>
+                  {[...counts].map(([i, n]) => `${fishName(L, FISH[i].name, i)} ${n}`).join(" · ") || "-"}
+                </span>
               </span>
-            </li>
-          ))}
-        </ol>
-        <div className="mx-5 mt-4 space-y-1 border-t border-white/10 pt-3 text-sm tabular-nums">
-          <div className="flex justify-between">
-            <span className="text-white/70">
-              PRIZE{result.perks.prize > 0 && <BonusTag value={result.perks.prize} />}
-            </span>
-            <span>{cr(result.prize)}</span>
+              <Cr value={result.fishCoins} className="text-lg" />
+            </div>
+            <div className="flex items-end justify-between pt-1">
+              <span className="yp-num text-2xl">TOTAL{doubled && <span className="ml-2 text-base text-[var(--yp-cyan)]">×2</span>}</span>
+              <Cr value={shownTotal} className="text-5xl leading-none" />
+            </div>
+            {doubled && <div className="text-right text-xs font-bold text-[var(--yp-gold-1)]">{t(L, "adApplied")}</div>}
           </div>
-          <div className="flex justify-between">
-            <span className="text-white/70">
-              FISH{result.perks.fish > 0 && <BonusTag value={result.perks.fish} />}
-              <span className="ml-2 text-xs text-white/50">
-                {[...counts].map(([i, n]) => `${fishName(L, FISH[i].name, i)} ${n}`).join(" · ") || "-"}
-              </span>
-            </span>
-            <span>{cr(result.fishCoins)}</span>
+
+          {missions.length > 0 && (
+            <div className="flex items-center gap-2 bg-[rgba(248,207,90,0.12)] px-3 py-2 text-xs text-[var(--yp-gold-1)]">
+              <Icon id="flag" size={24} />
+              <span>{t(L, "missionDone")}: {missions.map((k) => missionText(L, k, missionDef(k).text)).join(" · ")} — {t(L, "claimInParadise")}</span>
+            </div>
+          )}
+
+          <div className="mt-auto grid gap-2.5 pt-1">
+            {canDouble && (
+              <Btn block glow shine onClick={watchForDouble} disabled={busy}>
+                {t(L, "watchAdDouble")} · <Cr value={total} sign className="!text-[#1c1403]" />
+              </Btn>
+            )}
+            {adMissed && !doubled && <div className="yp-dim text-center text-xs">{t(L, "adNoReward")}</div>}
+            <Btn block variant={canDouble ? "white" : "gold"} glow={!canDouble} onClick={() => onBack(doubled)}>{t(L, "continueToParadise")}</Btn>
           </div>
-          <div className="flex justify-between pt-1 text-lg font-black italic">
-            <span>TOTAL</span>
-            <span className="text-amber-300">{cr(doubled ? total * 2 : total)}</span>
-          </div>
-          {doubled && <div className="text-right text-xs font-bold text-amber-200">{t(L, "adApplied")}</div>}
         </div>
-        {missions.length > 0 && (
-          <div className="mx-5 mt-3 rounded bg-amber-300/15 px-3 py-2 text-xs text-amber-100">
-            {t(L, "missionDone")}: {missions.map((k) => missionText(L, k, missionDef(k).text)).join(" · ")} — {t(L, "claimInParadise")}
-          </div>
-        )}
-        {platform?.rewardedAvailable && total > 0 && !doubled && (
-          <button
-            onClick={watchForDouble}
-            disabled={busy}
-            className="mx-5 mt-4 w-[calc(100%-2.5rem)] -skew-x-12 bg-amber-300 py-3 font-black italic tracking-wide text-slate-950 hover:bg-amber-200 disabled:opacity-50"
-          >
-            <span className="inline-block skew-x-12">{t(L, "watchAdDouble")} · +{cr(total)}</span>
-          </button>
-        )}
-        {adMissed && !doubled && <div className="mx-5 mt-2 text-center text-xs text-white/60">{t(L, "adNoReward")}</div>}
-        <button
-          onClick={() => onBack(doubled)}
-          className="mx-5 mt-4 w-[calc(100%-2.5rem)] -skew-x-12 bg-white py-3 font-black italic tracking-wide text-slate-950 hover:bg-amber-200"
-        >
-          <span className="inline-block skew-x-12">{t(L, "continueToParadise")}</span>
-        </button>
       </div>
     </div>
   );

@@ -3,14 +3,14 @@ export default function SplitBadge({ delta }: { delta: number | null }) {
   if (delta === null) return null;
   const ahead = delta <= 0;
   return (
-    <div
-      className={`pointer-events-none absolute left-1/2 top-40 -translate-x-1/2 -skew-x-12 px-4 py-1 text-white shadow-lg ${
-        ahead ? "bg-emerald-500" : "bg-rose-500"
-      }`}
-    >
-      <div className="flex skew-x-12 items-baseline gap-2 font-black italic tabular-nums">
-        <span className="text-[11px] tracking-[0.25em] opacity-80">BEST</span>
-        <span className="text-2xl">
+    <div className="pointer-events-none absolute left-1/2 top-40 -translate-x-1/2 portrait:top-[216px]">
+      <div
+        className={`yp-pop flex items-baseline gap-2 px-5 py-1 text-[#04121c] [clip-path:polygon(10px_0,100%_0,calc(100%-10px)_100%,0_100%)] ${
+          ahead ? "bg-[var(--yp-green)]" : "bg-[var(--yp-red)] text-white"
+        }`}
+      >
+        <span className="yp-label text-[10px] opacity-80">BEST</span>
+        <span className="yp-num text-2xl leading-none">
           {ahead ? "−" : "+"}
           {Math.abs(delta).toFixed(2)}
         </span>

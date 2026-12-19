@@ -1,28 +1,32 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import {
-  SKINS, canUse, buySkin, claimMission, equipSkin, grantSupporter, missionDef, nextDailyReward,
+  DAILY_REWARDS, SKINS, canUse, buySkin, claimMission, equipSkin, grantSupporter, missionDef, nextDailyReward,
   type MetaSave, type MissionKind,
 } from "@/lib/boat/meta";
 import type { Platform } from "./platform";
 import { PrivacyLink } from "./PrivacyPolicy";
 import { errorText, getLocale, missionText, skinName, t } from "@/lib/boat/i18n";
+import { SKIN_ART, artBg } from "@/lib/boat/art";
+import { Btn, Cr, Glyph, Panel } from "./ui";
 
 const hex = (n: number) => `#${n.toString(16).padStart(6, "0")}`;
-type Tab = "missions" | "shop" | "settings";
+type Tab = "missions" | "garage" | "shop" | "settings";
 
-// 파라다이스 화면 오른쪽: 일일 미션 · 스킨 상점 · 설정(음량, 서포터 팩)
+// 파라다이스 화면 오른쪽: 일일 미션 · 정비소 · 스킨 상점 · 설정(음량, 서포터 팩)
 export default function MetaPanel({
   meta,
   money,
   platform,
+  garage,
   onMeta,
   onMoney,
 }: {
   meta: MetaSave;
   money: number;
   platform: Platform | null;
+  garage: ReactNode; // 정비소 탭 내용 (섬 저장을 고치므로 파라다이스 화면이 만들어 넘긴다)
   onMeta: (m: MetaSave | ((prev: MetaSave) => MetaSave)) => void; // React setState 그대로 받는다
   onMoney: (delta: number) => void;
 }) {
@@ -83,48 +87,41 @@ export default function MetaPanel({
     onMeta(next);
   };
 
+  const tabs: [Tab, string][] = [["missions", "MISSION"], ["garage", "GARAGE"], ["shop", "SHOP"], ["settings", "SETTING"]];
+
   return (
-    <div className="rounded-xl bg-black/30 p-2">
-      <div className="mb-2 grid grid-cols-3 gap-1 text-[11px] font-bold tracking-wide" role="tablist">
-        {([
-          ["missions", ready ? `MISSION ${ready}` : "MISSION"],
-          ["shop", "SHOP"],
-          ["settings", "SETTING"],
-        ] as [Tab, string][]).map(([t, label]) => (
-          <button
-            key={t}
-            role="tab"
-            aria-selected={tab === t}
-            onClick={() => setTab(t)}
-            className={`rounded-md py-1.5 ${tab === t ? "bg-white text-slate-950" : "bg-white/10 hover:bg-white/20"} ${
-              t === "missions" && ready ? "ring-2 ring-amber-300" : ""
-            }`}
-          >
+    <Panel className="yp-panel--sm p-2">
+      <div className="yp-tabs mb-2" role="tablist">
+        {tabs.map(([id, label]) => (
+          <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className="yp-tab">
             {label}
+            {id === "missions" && ready > 0 && <span className="yp-tab-dot">{ready}</span>}
           </button>
         ))}
       </div>
 
       {tab === "missions" && (
         <div className="space-y-1.5">
-          <div className="px-1 text-[11px] text-sky-200">{t(L, "todayMissions")}</div>
+          <div className="yp-faint px-1 text-[11px]">{t(L, "todayMissions")}</div>
           {meta.missions.map((m) => {
             const def = missionDef(m.kind);
             const done = m.progress >= def.target;
             return (
-              <div key={m.kind} className="rounded-lg bg-white/5 px-2.5 py-2 text-sm">
+              <div key={m.kind} className={`bg-white/[0.04] px-2.5 py-2 ${m.claimed ? "opacity-50" : ""}`}>
                 <div className="flex items-center justify-between gap-2">
-                  <span className={m.claimed ? "text-white/40 line-through" : ""}>{missionText(L, m.kind, def.text)}</span>
+                  <span className="flex min-w-0 items-center gap-1.5 text-sm font-bold">
+                    {m.claimed && <span className="text-[var(--yp-green)]"><Glyph id="check" size={16} /></span>}
+                    <span className="truncate">{missionText(L, m.kind, def.text)}</span>
+                  </span>
                   {done && !m.claimed ? (
-                    <button onClick={() => claim(m.kind)} className="shrink-0 rounded bg-amber-300 px-2 py-0.5 text-xs font-black text-slate-950">
-                      +{def.reward}
-                    </button>
+                    <Btn size="sm" onClick={() => claim(m.kind)} className="yp-btn--shine"><Cr value={def.reward} sign className="!text-[#1c1403]" /></Btn>
                   ) : (
-                    <span className="shrink-0 text-xs text-amber-200/80">{m.claimed ? t(L, "done") : `${def.reward} CR`}</span>
+                    <span className="shrink-0 text-xs">{m.claimed ? <span className="yp-faint">{t(L, "done")}</span> : <Cr value={def.reward} />}</span>
                   )}
                 </div>
-                <div className="mt-1 h-1.5 overflow-hidden rounded bg-white/10" aria-label={`${m.progress}/${def.target}`}>
-                  <div className="h-full bg-amber-300" style={{ width: `${(m.progress / def.target) * 100}%` }} />
+                <div className="mt-1.5 flex items-center gap-2">
+                  <div className="yp-meter flex-1" aria-label={`${m.progress}/${def.target}`}><i style={{ width: `${(m.progress / def.target) * 100}%` }} /></div>
+                  <span className="yp-num yp-dim text-xs">{m.progress}/{def.target}</span>
                 </div>
               </div>
             );
@@ -132,26 +129,31 @@ export default function MetaPanel({
         </div>
       )}
 
+      {tab === "garage" && garage}
+
       {tab === "shop" && (
         <div className="grid grid-cols-2 gap-1.5">
           {SKINS.map((s) => {
             const usable = canUse(meta, s.id);
             const equipped = meta.skin === s.id;
+            const art = SKIN_ART[s.id];
             return (
               <button
                 key={s.id}
                 onClick={() => (s.supporter && !usable ? (platform?.purchaseAvailable ? setTab("settings") : setNote(errorText(L, "서포터 팩 전용 스킨"))) : pick(s.id))}
-                className={`rounded-lg p-2 text-left text-xs transition hover:bg-white/15 ${equipped ? "bg-white/20 ring-2 ring-amber-300" : "bg-white/5"}`}
+                className={`yp-card ${equipped ? "yp-card--on" : ""}`}
               >
-                <div className="mb-1.5 flex h-6 overflow-hidden rounded" aria-hidden>
-                  <span className="flex-[3]" style={{ background: hex(s.deck) }} />
-                  <span className="flex-1" style={{ background: hex(s.stripe) }} />
-                  <span className="flex-[2]" style={{ background: hex(s.suit) }} />
-                </div>
-                <div className="font-semibold">{skinName(L, s.id, s.name)}</div>
-                <div className={equipped ? "text-amber-300" : "text-white/60"}>
-                  {equipped ? t(L, "equipped") : usable ? t(L, "equip") : s.supporter ? t(L, "supporterOnly") : `${s.price.toLocaleString()} CR`}
-                </div>
+                <span className="block p-2">
+                  {art ? (
+                    <span className="mb-1.5 block h-14 bg-contain bg-center bg-no-repeat" style={artBg(art)} aria-hidden />
+                  ) : (
+                    <span className="mb-1.5 block h-14 overflow-hidden" aria-hidden style={{ background: `linear-gradient(115deg, ${hex(s.deck)} 0 52%, ${hex(s.stripe)} 52% 62%, ${hex(s.suit)} 62% 100%)` }} />
+                  )}
+                  <span className="block truncate text-xs font-bold">{skinName(L, s.id, s.name)}</span>
+                  <span className={`mt-0.5 flex items-center gap-1 text-xs ${equipped ? "text-[var(--yp-gold-2)]" : "yp-dim"}`}>
+                    {equipped ? t(L, "equipped") : usable ? t(L, "equip") : s.supporter ? <><Glyph id="lock" size={12} />{t(L, "supporterOnly")}</> : <Cr value={s.price} />}
+                  </span>
+                </span>
               </button>
             );
           })}
@@ -160,45 +162,35 @@ export default function MetaPanel({
 
       {tab === "settings" && (
         <div className="space-y-3 px-1 py-1 text-sm">
-          {(["music", "sfx"] as const).map((k) => (
-            <label key={k} className="block">
-              <span className="flex justify-between text-xs text-sky-200">
-                <span>{k === "music" ? t(L, "music") : t(L, "sfx")}</span>
-                <span>{Math.round(meta.settings[k] * 100)}%</span>
-              </span>
-              <input
-                type="range"
-                min={0}
-                max={100}
-                value={Math.round(meta.settings[k] * 100)}
-                onChange={(e) => setVol(k, Number(e.target.value) / 100)}
-                className="w-full accent-amber-300"
-              />
-            </label>
-          ))}
+          {(["music", "sfx"] as const).map((k) => {
+            const v = Math.round(meta.settings[k] * 100);
+            return (
+              <label key={k} className="block">
+                <span className="flex justify-between text-xs">
+                  <span className="yp-dim font-bold">{k === "music" ? t(L, "music") : t(L, "sfx")}</span>
+                  <span className="yp-num">{v}%</span>
+                </span>
+                <input type="range" min={0} max={100} value={v} onChange={(e) => setVol(k, Number(e.target.value) / 100)} className="yp-range" style={{ "--v": `${v}%` } as React.CSSProperties} />
+              </label>
+            );
+          })}
           {(meta.supporter || platform?.purchaseAvailable) && (
-          <div className="rounded-lg bg-gradient-to-br from-amber-300/25 to-white/5 p-2.5">
-            <div className="text-xs font-black tracking-[0.2em] text-amber-200">SUPPORTER PACK</div>
-            <div className="mt-1 text-xs text-white/80">{t(L, "supporterDesc")}</div>
-            {meta.supporter ? (
-              <div className="mt-2 text-xs font-bold text-amber-300">{t(L, "supporterThanks")}</div>
-            ) : (
-              <button
-                onClick={buySupporter}
-                disabled={buying}
-                className="mt-2 w-full rounded bg-amber-300 py-1.5 text-xs font-black text-slate-950 disabled:opacity-50"
-              >
-                {buying ? t(L, "paying") : t(L, "buySupporter")}
-              </button>
-            )}
-          </div>
+            <div className="yp-panel yp-panel--gold yp-panel--sm p-3">
+              <div className="yp-label text-xs text-[var(--yp-gold-2)]">SUPPORTER PACK</div>
+              <div className="yp-dim mt-1 text-xs">{t(L, "supporterDesc")}</div>
+              {meta.supporter ? (
+                <div className="mt-2 text-xs font-bold text-[var(--yp-gold-2)]">{t(L, "supporterThanks")}</div>
+              ) : (
+                <div className="mt-2"><Btn size="sm" block onClick={buySupporter} disabled={buying}>{buying ? t(L, "paying") : t(L, "buySupporter")}</Btn></div>
+              )}
+            </div>
           )}
-          <PrivacyLink className="block text-[11px] text-sky-200 underline" />
+          <PrivacyLink className="yp-faint block text-[11px] underline" />
         </div>
       )}
 
-      <div className="mt-1 min-h-4 px-1 text-xs text-amber-200" aria-live="polite">{note}</div>
-    </div>
+      <div className="mt-1 min-h-4 px-1 text-xs font-bold text-[var(--yp-gold-1)]" aria-live="polite">{note}</div>
+    </Panel>
   );
 }
 
@@ -218,39 +210,29 @@ export function DailyModal({
   const { day, amount } = nextDailyReward(meta, today);
   const [busy, setBusy] = useState(false);
   return (
-    <div className="absolute inset-0 z-30 flex items-start justify-center overflow-y-auto bg-slate-950/70 p-4" role="dialog" aria-label={t(L, "dailyAria")}>
-      <div className="my-auto w-full max-w-sm rounded-md bg-slate-950 p-5 text-center text-white shadow-2xl ring-1 ring-white/10">
-        <div className="text-[11px] font-black tracking-[0.3em] text-amber-300">DAILY BONUS · DAY {day}/7</div>
-        <div className="mt-3 flex justify-center gap-1" aria-hidden>
-          {Array.from({ length: 7 }, (_, i) => (
-            <span key={i} className={`h-2 w-6 -skew-x-12 ${i < day ? "bg-amber-300" : "bg-white/15"}`} />
-          ))}
+    <div className="yp-scrim absolute inset-0 z-30 flex items-start justify-center overflow-y-auto p-4" role="dialog" aria-label={t(L, "dailyAria")}>
+      <div className="yp-panel yp-panel--solid yp-pop my-auto w-full max-w-md p-5 text-center">
+        <div className="yp-label text-xs text-[var(--yp-gold-2)]">DAILY BONUS · DAY {day}/7</div>
+        <div className="mt-3 grid grid-cols-7 gap-1" aria-hidden>
+          {DAILY_REWARDS.map((r, i) => {
+            const state = i + 1 < day ? "past" : i + 1 === day ? "now" : "next";
+            return (
+              <div key={i} className={`yp-panel yp-panel--sm px-0.5 py-1.5 ${state === "now" ? "yp-panel--gold" : ""} ${state === "next" ? "opacity-55" : ""}`} style={{ "--c": "6px" } as React.CSSProperties}>
+                <div className="yp-label text-[9px] text-[var(--yp-ink-3)]">D{i + 1}</div>
+                <div className={`yp-num text-[13px] leading-tight ${state === "now" ? "text-[var(--yp-gold-2)]" : ""}`}>
+                  {state === "past" ? <span className="inline-block text-[var(--yp-green)]"><Glyph id="check" size={14} /></span> : r >= 1000 ? `${r / 1000}K` : r}
+                </div>
+              </div>
+            );
+          })}
         </div>
-        <div className="mt-4 text-4xl font-black italic text-amber-300">+{amount.toLocaleString()} CR</div>
-        <div className="mt-1 text-xs text-white/60">{t(L, "dailyGrow")}</div>
-        <div className="mt-5 grid gap-2">
+        <div className="mt-5 flex justify-center"><Cr value={amount} sign className="text-6xl leading-none" /></div>
+        <div className="yp-dim mt-2 text-xs">{t(L, "dailyGrow")}</div>
+        <div className="mt-5 grid gap-2.5">
           {platform?.rewardedAvailable && (
-            <button
-              disabled={busy}
-              onClick={() => {
-                setBusy(true);
-                onClaim(true);
-              }}
-              className="-skew-x-12 bg-amber-300 py-2.5 font-black italic text-slate-950 disabled:opacity-50"
-            >
-              <span className="inline-block skew-x-12">{t(L, "watchAdX2")}</span>
-            </button>
+            <Btn block glow shine disabled={busy} onClick={() => { setBusy(true); onClaim(true); }}>{t(L, "watchAdX2")}</Btn>
           )}
-          <button
-            disabled={busy}
-            onClick={() => {
-              setBusy(true);
-              onClaim(false);
-            }}
-            className="-skew-x-12 bg-white py-2.5 font-black italic text-slate-950 disabled:opacity-50"
-          >
-            <span className="inline-block skew-x-12">{t(L, "claim")}</span>
-          </button>
+          <Btn block variant={platform?.rewardedAvailable ? "white" : "gold"} glow={!platform?.rewardedAvailable} disabled={busy} onClick={() => { setBusy(true); onClaim(false); }}>{t(L, "claim")}</Btn>
         </div>
       </div>
     </div>
