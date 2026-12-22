@@ -35,5 +35,5 @@ export function trophyChange(rank: number, finished: boolean, trophies: number):
 
 // 트로피에 따라 AI 최고 속도에 더하는 값 (m/s). 0 트로피에서는 0
 export function aiSpeedBonus(trophies: number): number {
-  return Math.min(9, Math.max(0, trophies) * 0.006);
+  return Math.min(11, Math.max(0, trophies) * 0.006);
 }

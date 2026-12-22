@@ -109,6 +109,12 @@ export default function BoatApp({ Race = RaceView }: { Race?: ComponentType<Race
   }, [meta]);
   useEffect(() => music.setVolume(meta.settings.music), [meta.settings.music]);
   useEffect(() => setHaptics(meta.settings.haptics), [meta.settings.haptics]);
+  // 문서 언어와 제목을 화면 언어에 맞춘다 (화면 읽기 프로그램·앱 전환 화면용)
+  useEffect(() => {
+    const L = getLocale();
+    document.documentElement.lang = L;
+    document.title = t(L, "gameTitle");
+  }, []);
 
   // 고른 코스가 아직 잠겨 있으면(저장 초기화 등) 첫 코스로
   const league = leagueIndex(save.trophies);
@@ -339,7 +345,8 @@ function BonusTag({ value }: { value: number }) {
 // 첫 레이스에만 잠깐 띄우는 조작 안내
 function Tutorial() {
   const L = getLocale();
-  const [show, setShow] = useState(true);
+  // 키보드 안내라서 터치 기기에서는 띄우지 않는다 (터치 조작 안내는 레이스 화면이 직접 보여 준다)
+  const [show, setShow] = useState(() => !window.matchMedia("(pointer: coarse)").matches);
   useEffect(() => {
     const t = setTimeout(() => setShow(false), 9000);
     return () => clearTimeout(t);
