@@ -3,10 +3,11 @@
 
 import type { GhostRun } from "./ghost";
 import { BASE_STATS, NO_PERKS, type PlayerStats, type RacePerks } from "./race";
+import { TRACKS, type TrackId } from "./tracks";
 
 export const GRID_W = 10;
 export const GRID_H = 8;
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 export const SELL_RATE = 0.5;
 
 export type Terrain = "water" | "sand";
@@ -94,9 +95,10 @@ export interface UpgradeDef {
 }
 
 export const UPGRADES: Record<UpgradeId, UpgradeDef> = {
-  engine: { name: "엔진", desc: "최고 속도 +1.5", costs: [400, 800, 1500, 2500, 4000] },
-  handling: { name: "핸들링", desc: "회전력 +10%", costs: [300, 600, 1100, 1800, 3000] },
-  net: { name: "낚시 그물", desc: "낚시 범위 +2m", costs: [250, 500, 900, 1500, 2500] },
+  // 뒤쪽 레벨은 상위 리그 상금으로 사는 값이다 (리그가 오르면 상대도 빨라진다 — league.ts)
+  engine: { name: "엔진", desc: "최고 속도 +1.5", costs: [400, 800, 1500, 2500, 4000, 7000, 12000, 20000] },
+  handling: { name: "핸들링", desc: "회전력 +10%", costs: [300, 600, 1100, 1800, 3000, 5000, 9000, 15000] },
+  net: { name: "낚시 그물", desc: "낚시 범위 +2m", costs: [250, 500, 900, 1500, 2500, 4000, 7000, 12000] },
 };
 
 export interface Save {
@@ -107,7 +109,8 @@ export interface Save {
   races: number;
   bestRank: number | null;
   fishCaught: number;
-  bestRun: GhostRun | null; // 가장 빠른 완주 기록 (고스트로 재생)
+  trophies: number; // 리그 트로피 (league.ts)
+  bestRuns: Partial<Record<TrackId, GhostRun>>; // 코스별 가장 빠른 완주 기록 (고스트로 재생)
 }
 
 export function createSave(): Save {
@@ -126,15 +129,21 @@ export function createSave(): Save {
     races: 0,
     bestRank: null,
     fishCaught: 0,
-    bestRun: null,
+    trophies: 0,
+    bestRuns: {},
   };
 }
+
+const validRun = (run: unknown): run is GhostRun => {
+  const r = run as GhostRun | null;
+  return !!r && typeof r.time === "number" && r.time > 0 && Array.isArray(r.points) && Array.isArray(r.splits) && typeof r.dt === "number" && r.dt > 0;
+};
 
 // 깨졌거나 버전이 달라도 알아볼 수 있는 필드는 살린다. 저장을 통째로 버리면 섬·기록이 복구 불가로 사라지기 때문.
 export function loadSave(raw: string | null): Save {
   const base = createSave();
   if (!raw) return base;
-  let s: Partial<Save>;
+  let s: Partial<Save> & { bestRun?: unknown };
   try {
     s = JSON.parse(raw) as Partial<Save>;
   } catch {
@@ -145,9 +154,14 @@ export function loadSave(raw: string | null): Save {
     // v1 → v2: 업그레이드 필드 추가
     s.upgrades = { engine: 0, handling: 0, net: 0 };
   }
-  if (s.version === 1 || s.version === 2) {
-    // v2 → v3: 베스트 주행 기록 추가
-    s.bestRun = null;
+  // v3 → v4: 하나뿐이던 베스트 기록(bestRun)이 코스별(bestRuns)로. 그때는 코스가 라군 서킷뿐이었다
+  const bestRuns: Save["bestRuns"] = {};
+  if (validRun(s.bestRun)) bestRuns.lagoon = s.bestRun;
+  if (s.bestRuns && typeof s.bestRuns === "object") {
+    for (const t of TRACKS) {
+      const run = (s.bestRuns as Record<string, unknown>)[t.id];
+      if (validRun(run)) bestRuns[t.id] = run;
+    }
   }
   const num = (v: unknown, d: number) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : d);
   const upgrades = { ...base.upgrades };
@@ -162,7 +176,6 @@ export function loadSave(raw: string | null): Save {
           item: c?.item && c.item in CATALOG && c.terrain === "sand" === (CATALOG[c.item].on === "sand") ? c.item : null,
         }))
       : base.cells;
-  const run = s.bestRun;
   return {
     version: SAVE_VERSION,
     money: Math.round(num(s.money, base.money)),
@@ -171,10 +184,8 @@ export function loadSave(raw: string | null): Save {
     races: Math.round(num(s.races, 0)),
     bestRank: Number.isInteger(s.bestRank) && (s.bestRank as number) >= 1 ? (s.bestRank as number) : null,
     fishCaught: Math.round(num(s.fishCaught, 0)),
-    bestRun:
-      run && typeof run.time === "number" && run.time > 0 && Array.isArray(run.points) && Array.isArray(run.splits) && typeof run.dt === "number" && run.dt > 0
-        ? run
-        : null,
+    trophies: Math.round(num(s.trophies, 0)),
+    bestRuns,
   };
 }
 
@@ -249,17 +260,19 @@ export function level(save: Save) {
   return { index: idx, ...LEVELS[idx], next: LEVELS[idx + 1] ?? null };
 }
 
-export function applyRaceReward(save: Save, rank: number, prize: number, fishCoins: number, fishCount: number) {
+export function applyRaceReward(save: Save, rank: number, prize: number, fishCoins: number, fishCount: number, trophies = 0) {
+  save.trophies = Math.max(0, save.trophies + trophies);
   save.money += prize + fishCoins;
   save.races += 1;
   save.fishCaught += fishCount;
   save.bestRank = save.bestRank === null ? rank : Math.min(save.bestRank, rank);
 }
 
-// 더 빠른 완주 기록이면 베스트로 바꾸고 true를 돌려준다
-export function applyBestRun(save: Save, run: GhostRun | null) {
-  if (!run || (save.bestRun && save.bestRun.time <= run.time)) return false;
-  save.bestRun = run;
+// 그 코스에서 더 빠른 완주 기록이면 베스트로 바꾸고 true를 돌려준다
+export function applyBestRun(save: Save, run: GhostRun | null, track: TrackId = "lagoon") {
+  const best = save.bestRuns[track];
+  if (!run || (best && best.time <= run.time)) return false;
+  save.bestRuns[track] = run;
   return true;
 }
 

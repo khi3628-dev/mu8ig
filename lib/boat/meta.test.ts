@@ -9,7 +9,7 @@ import {
 
 const result = (over: Partial<RaceResult> = {}): RaceResult => ({
   rank: 4, finished: true, time: 120, prize: 300, fishCoins: 0, caught: [], perks: NO_PERKS,
-  run: null, bestBefore: null, standings: [], ...over,
+  track: "lagoon", trophies: 0, trophiesBefore: 0, run: null, bestBefore: null, standings: [], ...over,
 });
 
 describe("스킨 상점", () => {
@@ -150,7 +150,7 @@ describe("저장 불러오기", () => {
     expect(m.skin).toBe("classic"); // royal은 서포터 전용
     expect(m.owned).toEqual(["classic", "ocean"]);
     expect(m.streak).toBe(0);
-    expect(m.settings).toEqual({ music: 0.8, sfx: 0.3 });
+    expect(m.settings).toEqual({ music: 0.8, sfx: 0.3, controls: "auto", haptics: true });
     expect(canUse(m, "ocean")).toBe(true);
   });
 

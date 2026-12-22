@@ -2,6 +2,8 @@
 // 좌표 단위는 미터. 부표(체크포인트)를 순서대로 통과해 3바퀴를 돌면 완주.
 
 import { GHOST_DT, createRecording, recordSample, recordSplit, type GhostRun, type Recording } from "./ghost";
+import { LEAGUES, aiSpeedBonus, leagueIndex, trophyChange } from "./league";
+import { trackById, type TrackId } from "./tracks";
 
 export const LAPS = 3;
 export const TIME_LIMIT = 180;
@@ -99,9 +101,19 @@ export interface RaceInput {
   reverse?: boolean; // 기어 R: 가속 키가 뒤로 가속한다
 }
 
+// 레이스마다 달라지는 조건
+export interface RaceOptions {
+  track?: TrackId; // 달릴 코스 (기본 라군 서킷)
+  trophies?: number; // 출전 시점의 트로피. 상대 속도와 상금 배수를 정한다
+  prizeBonus?: number; // 오늘의 코스 등 추가 상금 비율
+}
+
 export interface RaceState {
   stats: PlayerStats;
   perks: RacePerks;
+  track: TrackId;
+  trophies: number;
+  prizeBonus: number;
   ghost: GhostRun | null; // 함께 달릴 베스트 기록
   recording: Recording; // 이번 레이스의 플레이어 주행 기록
   time: number; // 출발 신호 이후 경과 시간 (카운트다운 중엔 음수)
@@ -128,6 +140,9 @@ export interface RaceResult {
   fishCoins: number;
   caught: number[];
   perks: RacePerks;
+  track: TrackId;
+  trophies: number; // 이번 레이스로 얻거나 잃은 트로피
+  trophiesBefore: number; // 출전 시점의 트로피
   run: GhostRun | null; // 완주했을 때만 남는 이번 주행 기록
   bestBefore: number | null; // 이번 레이스 전의 베스트 기록
   standings: { name: string; isPlayer: boolean; time: number | null }[];
@@ -143,13 +158,8 @@ const AI_PROFILES = [
   { name: "카이", color: "#0ea5e9", topSpeed: 26 },
 ];
 
-export function createCourse(): Point[] {
-  // 타원에 굴곡을 줘서 단조롭지 않게 한다
-  const wobble = [1, 0.85, 1.1, 0.9, 1.05, 0.8, 1.1, 0.95, 1.05, 0.9];
-  return wobble.map((f, i) => {
-    const a = (i / wobble.length) * Math.PI * 2;
-    return { x: Math.cos(a) * 200 * f, y: Math.sin(a) * 120 * f };
-  });
+export function createCourse(track: TrackId = "lagoon"): Point[] {
+  return trackById(track).points.map((p) => ({ x: p.x, y: p.y }));
 }
 
 export function createRace(
@@ -157,15 +167,19 @@ export function createRace(
   stats: PlayerStats = BASE_STATS,
   perks: RacePerks = NO_PERKS,
   ghost: GhostRun | null = null,
+  opts: RaceOptions = {},
 ): RaceState {
-  const course = createCourse();
+  const track = trackById(opts.track ?? "lagoon").id;
+  const trophies = Math.max(0, opts.trophies ?? 0);
+  const course = createCourse(track);
   const start = course[0];
   const second = course[1];
   const heading = Math.atan2(second.y - start.y, second.x - start.x);
   // 출발선 뒤쪽으로 2열 그리드 배치
   const back = { x: -Math.cos(heading), y: -Math.sin(heading) };
   const side = { x: -Math.sin(heading), y: Math.cos(heading) };
-  const profiles = [{ name: "나", color: "#ffffff", topSpeed: stats.topSpeed }, ...AI_PROFILES];
+  const faster = aiSpeedBonus(trophies);
+  const profiles = [{ name: "나", color: "#ffffff", topSpeed: stats.topSpeed }, ...AI_PROFILES.map((p) => ({ ...p, topSpeed: p.topSpeed + faster }))];
   const racers: Racer[] = profiles.map((p, i) => {
     const row = Math.floor(i / 2);
     const col = i % 2 === 0 ? -1 : 1;
@@ -195,6 +209,9 @@ export function createRace(
   return {
     stats,
     perks,
+    track,
+    trophies,
+    prizeBonus: opts.prizeBonus ?? 0,
     ghost,
     recording: createRecording(),
     time: -COUNTDOWN,
@@ -522,7 +539,9 @@ export function raceResult(state: RaceState): RaceResult {
   const player = state.racers[0];
   const rank = order.indexOf(player) + 1;
   const finished = player.finishTime !== null;
-  const prize = Math.round(RANK_PRIZE[rank - 1] * (finished ? 1 : 0.5) * (1 + state.perks.prize));
+  const prize = Math.round(
+    RANK_PRIZE[rank - 1] * (finished ? 1 : 0.5) * (1 + state.perks.prize) * LEAGUES[leagueIndex(state.trophies)].prizeMult * (1 + state.prizeBonus),
+  );
   return {
     rank,
     finished,
@@ -531,6 +550,9 @@ export function raceResult(state: RaceState): RaceResult {
     fishCoins: fishCoins(state),
     caught: [...state.caught],
     perks: state.perks,
+    track: state.track,
+    trophies: trophyChange(rank, finished, state.trophies),
+    trophiesBefore: state.trophies,
     run: finished
       ? { time: Math.round(player.finishTime! * 100) / 100, dt: GHOST_DT, points: [...state.recording.points], splits: [...state.recording.splits] }
       : null,

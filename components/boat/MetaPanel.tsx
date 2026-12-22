@@ -81,6 +81,29 @@ export default function MetaPanel({
     }
   };
 
+  const setOption = (patch: Partial<MetaSave["settings"]>) => {
+    const next = structuredClone(meta);
+    Object.assign(next.settings, patch);
+    onMeta(next);
+  };
+
+  const [restoring, setRestoring] = useState(false);
+  const restore = async () => {
+    if (!platform || restoring) return;
+    setRestoring(true);
+    try {
+      const ok = await platform.restore();
+      if (ok && !meta.supporter) {
+        const next = structuredClone(meta);
+        grantSupporter(next);
+        onMeta(next);
+      }
+      setNote(t(L, ok ? "restored" : "nothingToRestore"));
+    } finally {
+      setRestoring(false);
+    }
+  };
+
   const setVol = (key: "music" | "sfx", v: number) => {
     const next = structuredClone(meta);
     next.settings[key] = v;
@@ -174,6 +197,22 @@ export default function MetaPanel({
               </label>
             );
           })}
+          <div>
+            <div className="yp-dim mb-1 text-xs font-bold">{t(L, "touchControls")}</div>
+            <div className="yp-tabs" role="group" aria-label={t(L, "touchControls")}>
+              {(["auto", "manual"] as const).map((mode) => (
+                <button key={mode} type="button" className="yp-tab !text-[12px] !tracking-normal" aria-pressed={meta.settings.controls === mode} onClick={() => setOption({ controls: mode })}>
+                  {t(L, mode === "auto" ? "controlsAuto" : "controlsManual")}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="flex items-center justify-between">
+            <span className="yp-dim text-xs font-bold">{t(L, "haptics")}</span>
+            <button type="button" className="yp-tab yp-toggle" aria-pressed={meta.settings.haptics} onClick={() => setOption({ haptics: !meta.settings.haptics })}>
+              {t(L, meta.settings.haptics ? "on" : "off")}
+            </button>
+          </div>
           {(meta.supporter || platform?.purchaseAvailable) && (
             <div className="yp-panel yp-panel--gold yp-panel--sm p-3">
               <div className="yp-label text-xs text-[var(--yp-gold-2)]">SUPPORTER PACK</div>
@@ -184,6 +223,9 @@ export default function MetaPanel({
                 <div className="mt-2"><Btn size="sm" block onClick={buySupporter} disabled={buying}>{buying ? t(L, "paying") : t(L, "buySupporter")}</Btn></div>
               )}
             </div>
+          )}
+          {platform?.restoreAvailable && !meta.supporter && (
+            <Btn size="sm" block onClick={restore} disabled={restoring}>{t(L, "restore")}</Btn>
           )}
           <PrivacyLink className="yp-faint block text-[11px] underline" />
         </div>

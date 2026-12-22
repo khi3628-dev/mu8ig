@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState, type ComponentType } from "re
 import { FISH, type PlayerStats, type RacePerks, type RaceResult } from "@/lib/boat/race";
 import { formatTime, type GhostRun } from "@/lib/boat/ghost";
 import { applyBestRun, applyRaceReward, loadSave, playerStats, racePerks, type Save } from "@/lib/boat/paradise";
+import { leagueIndex } from "@/lib/boat/league";
+import { FEATURED_BONUS, featuredTrack, trackById, unlockedTracks, type TrackId } from "@/lib/boat/tracks";
 import { ART, BG_ART, RACER_ART, artBg } from "@/lib/boat/art";
 import { fishName, getLocale, missionText, racerName, t } from "@/lib/boat/i18n";
 import ParadiseView from "./ParadiseView";
@@ -12,11 +14,13 @@ import { music } from "./music";
 import MetaPanel, { DailyModal } from "./MetaPanel";
 import { PrivacyLink } from "./PrivacyPolicy";
 import { getPlatform, onAdAudio, type Platform } from "./platform";
+import { setHaptics } from "./haptics";
+import { LeagueBadge, TrackChip, TrackPicker, TrophyResult } from "./League";
 import { Btn, Cr, Icon, Panel, useCountUp } from "./ui";
 import "./game.css";
 import {
   claimDaily, dailyAvailable, interstitialDue, loadMeta, localDay, markInterstitial, missionDef, recordRace, refreshMissions,
-  type MetaSave, type MissionKind,
+  type ControlMode, type MetaSave, type MissionKind,
 } from "@/lib/boat/meta";
 
 const SAVE_KEY = "yacht-paradise-save";
@@ -25,7 +29,7 @@ const META_KEY = "yacht-paradise-meta";
 type Screen =
   | { kind: "title" }
   | { kind: "paradise" }
-  | { kind: "race"; stats: PlayerStats; perks: RacePerks; ghost: GhostRun | null } // 출전 시점 기준으로 고정
+  | { kind: "race"; stats: PlayerStats; perks: RacePerks; ghost: GhostRun | null; track: TrackId; trophies: number; prizeBonus: number } // 출전 시점 기준으로 고정
   | { kind: "result"; result: RaceResult; missions: MissionKind[] }; // missions: 이번 레이스로 달성한 미션
 
 function readSave(): Save {
@@ -77,7 +81,11 @@ function writeMeta(m: MetaSave) {
 export interface RaceScreenProps {
   stats: PlayerStats;
   perks: RacePerks;
-  ghost: GhostRun | null;
+  ghost: GhostRun | null; // 이 코스의 베스트 기록
+  track: TrackId;
+  trophies: number; // 출전 시점의 트로피 (상대 속도·상금 배수)
+  prizeBonus: number; // 오늘의 코스 보너스
+  controls: ControlMode; // 터치 조작 방식
   skin: string; // 내 제트스키·슈트 스킨 (meta.ts SKINS)
   sfx: number; // 효과음 음량 0..1
   onFinish: (r: RaceResult) => void;
@@ -91,6 +99,7 @@ export default function BoatApp({ Race = RaceView }: { Race?: ComponentType<Race
   const [platform, setPlatform] = useState<Platform | null>(null);
   const [notice, setNotice] = useState<string | null>(null); // 잠깐 띄우는 안내 한 줄
   const [today, setToday] = useState(localDay);
+  const [picking, setPicking] = useState(false); // 코스 선택 창
   const metaRef = useRef(meta);
 
   useEffect(() => writeSave(save), [save]);
@@ -99,6 +108,12 @@ export default function BoatApp({ Race = RaceView }: { Race?: ComponentType<Race
     writeMeta(meta);
   }, [meta]);
   useEffect(() => music.setVolume(meta.settings.music), [meta.settings.music]);
+  useEffect(() => setHaptics(meta.settings.haptics), [meta.settings.haptics]);
+
+  // 고른 코스가 아직 잠겨 있으면(저장 초기화 등) 첫 코스로
+  const league = leagueIndex(save.trophies);
+  const track = unlockedTracks(league).some((tr) => tr.id === meta.track) ? meta.track : "lagoon";
+  const featured = featuredTrack(today, league);
 
   // 광고 플랫폼 준비. 광고가 도는 동안 음악을 멈춘다
   useEffect(() => {
@@ -145,8 +160,8 @@ export default function BoatApp({ Race = RaceView }: { Race?: ComponentType<Race
   const finishRace = useCallback((result: RaceResult) => {
     setSave((prev) => {
       const next = structuredClone(prev);
-      applyRaceReward(next, result.rank, result.prize, result.fishCoins, result.caught.length);
-      applyBestRun(next, result.run);
+      applyRaceReward(next, result.rank, result.prize, result.fishCoins, result.caught.length, result.trophies);
+      applyBestRun(next, result.run, result.track);
       return next;
     });
     const nextMeta = structuredClone(metaRef.current);
@@ -203,8 +218,27 @@ export default function BoatApp({ Race = RaceView }: { Race?: ComponentType<Race
           save={save}
           skin={meta.skin}
           onChange={setSave}
-          onRace={() => setScreen({ kind: "race", stats: playerStats(save), perks: racePerks(save), ghost: save.bestRun })}
+          onRace={() =>
+            setScreen({
+              kind: "race", stats: playerStats(save), perks: racePerks(save), ghost: save.bestRuns[track] ?? null,
+              track, trophies: save.trophies, prizeBonus: track === featured ? FEATURED_BONUS : 0,
+            })
+          }
+          badge={<LeagueBadge trophies={save.trophies} />}
+          course={<TrackChip track={trackById(track)} featured={track === featured} onOpen={() => setPicking(true)} />}
           side={(garage) => <MetaPanel meta={meta} money={save.money} platform={platform} garage={garage} onMeta={setMeta} onMoney={addMoney} />}
+        />
+      )}
+      {screen.kind === "paradise" && picking && (
+        <TrackPicker
+          save={save}
+          selected={track}
+          featured={featured}
+          onPick={(id) => {
+            setMeta({ ...structuredClone(meta), track: id });
+            setPicking(false);
+          }}
+          onClose={() => setPicking(false)}
         />
       )}
       {screen.kind === "paradise" && dailyAvailable(meta, today) && (
@@ -216,6 +250,10 @@ export default function BoatApp({ Race = RaceView }: { Race?: ComponentType<Race
             stats={screen.stats}
             perks={screen.perks}
             ghost={screen.ghost}
+            track={screen.track}
+            trophies={screen.trophies}
+            prizeBonus={screen.prizeBonus}
+            controls={meta.settings.controls}
             skin={meta.skin}
             sfx={meta.settings.sfx}
             onFinish={finishRace}
@@ -408,6 +446,7 @@ function ResultView({
           </ol>
 
           <div className="space-y-1.5 border-t border-[var(--yp-line)] pt-3 text-sm">
+            <TrophyResult result={result} />
             <div className="flex items-center justify-between">
               <span className="yp-label yp-dim text-xs">PRIZE{result.perks.prize > 0 && <BonusTag value={result.perks.prize} />}</span>
               <Cr value={result.prize} className="text-lg" />

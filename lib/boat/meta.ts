@@ -2,6 +2,7 @@
 // 레이스 규칙(race.ts)과 섬 저장(paradise.ts)은 건드리지 않고 별도 저장(MetaSave)으로 둔다.
 // 날짜는 호출하는 쪽이 "YYYY-MM-DD"(사용자 현지 날짜)로 넘긴다 → 테스트에서 날짜를 마음대로 정할 수 있다.
 import type { RaceResult } from "./race";
+import { TRACKS, type TrackId } from "./tracks";
 
 export const META_VERSION = 1;
 
@@ -54,7 +55,9 @@ export interface MissionState { kind: MissionKind; progress: number; claimed: bo
 export const INTERSTITIAL_EVERY = 2; // 레이스 2번마다 한 번, 쉬는 시점(파라다이스로 돌아갈 때)에만
 export const INTERSTITIAL_GRACE = 3; // 처음 3번의 레이스는 광고 없이
 
-export interface Settings { music: number; sfx: number } // 0..1
+// 터치 조작: auto = 한 손(자동 가속, 화면을 좌우로 끌어 조향), manual = 버튼(가속·브레이크·좌우·기어)
+export type ControlMode = "auto" | "manual";
+export interface Settings { music: number; sfx: number; controls: ControlMode; haptics: boolean } // 음량은 0..1
 
 export interface MetaSave {
   version: number;
@@ -68,6 +71,7 @@ export interface MetaSave {
   racesSinceAd: number;
   totalRaces: number;
   tutorialDone: boolean;
+  track: TrackId; // 마지막으로 고른 코스
   settings: Settings;
 }
 
@@ -84,7 +88,8 @@ export function createMeta(): MetaSave {
     racesSinceAd: 0,
     totalRaces: 0,
     tutorialDone: false,
-    settings: { music: 0.8, sfx: 1 },
+    track: "lagoon",
+    settings: { music: 0.8, sfx: 1, controls: "auto", haptics: true },
   };
 }
 
@@ -123,7 +128,13 @@ export function loadMeta(raw: string | null): MetaSave {
     racesSinceAd: Math.max(0, Number(d.racesSinceAd) || 0),
     totalRaces: Math.max(0, Number(d.totalRaces) || 0),
     tutorialDone: d.tutorialDone === true,
-    settings: { music: clamp01(d.settings?.music, base.settings.music), sfx: clamp01(d.settings?.sfx, base.settings.sfx) },
+    track: TRACKS.some((t) => t.id === d.track) ? d.track! : base.track,
+    settings: {
+      music: clamp01(d.settings?.music, base.settings.music),
+      sfx: clamp01(d.settings?.sfx, base.settings.sfx),
+      controls: d.settings?.controls === "manual" ? "manual" : "auto",
+      haptics: d.settings?.haptics !== false,
+    },
   };
 }
 

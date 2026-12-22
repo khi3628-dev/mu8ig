@@ -85,7 +85,7 @@ describe("yacht paradise", () => {
     s.money = 1e6;
     for (let i = 0; i < UPGRADES.net.costs.length; i++) expect(buyUpgrade(s, "net")).toBeNull();
     expect(buyUpgrade(s, "net")).toMatch(/최대/);
-    expect(playerStats(s).catchRadius).toBe(BASE_STATS.catchRadius + 10);
+    expect(playerStats(s).catchRadius).toBe(BASE_STATS.catchRadius + 2 * UPGRADES.net.costs.length);
   });
 
   it("v1 저장본은 업그레이드 0으로 이어서 불러온다", () => {
@@ -95,9 +95,9 @@ describe("yacht paradise", () => {
     delete v1.upgrades;
     const loaded = loadSave(JSON.stringify(v1));
     expect(loaded.money).toBe(1234);
-    expect(loaded.version).toBe(3);
+    expect(loaded.version).toBe(4);
     expect(loaded.upgrades).toEqual({ engine: 0, handling: 0, net: 0 });
-    expect(loaded.bestRun).toBeNull();
+    expect(loaded.bestRuns).toEqual({});
   });
 
   it("시설이 없으면 레이스 효과도 없다", () => {
@@ -138,9 +138,27 @@ describe("yacht paradise", () => {
     const v3 = createSave();
     v3.money = 777;
     const v2: Record<string, unknown> = { ...v3, version: 2 };
-    delete v2.bestRun;
+    delete v2.bestRuns;
     const loaded = loadSave(JSON.stringify(v2));
-    expect(loaded).toMatchObject({ version: 3, money: 777, bestRun: null });
+    expect(loaded).toMatchObject({ version: 4, money: 777, bestRuns: {}, trophies: 0 });
+  });
+
+  it("v3 저장본의 베스트 기록은 라군 서킷 기록으로 옮겨 온다", () => {
+    const run = { time: 101.5, dt: 0.2, points: [0, 0, 0], splits: [10] };
+    const v3: Record<string, unknown> = { ...createSave(), version: 3, bestRun: run };
+    delete v3.bestRuns;
+    delete v3.trophies;
+    const loaded = loadSave(JSON.stringify(v3));
+    expect(loaded.bestRuns).toEqual({ lagoon: run });
+    expect(loaded.trophies).toBe(0);
+  });
+
+  it("트로피는 레이스 보상과 함께 쌓이고 0 아래로 내려가지 않는다", () => {
+    const s = createSave();
+    applyRaceReward(s, 1, 1500, 0, 0, 30);
+    expect(s.trophies).toBe(30);
+    applyRaceReward(s, 6, 200, 0, 0, -50);
+    expect(s.trophies).toBe(0);
   });
 
   it("더 빠른 완주 기록만 베스트로 남는다", () => {
@@ -151,6 +169,9 @@ describe("yacht paradise", () => {
     expect(applyBestRun(s, run(105))).toBe(false);
     expect(applyBestRun(s, run(100))).toBe(false);
     expect(applyBestRun(s, run(97.5))).toBe(true);
-    expect(s.bestRun?.time).toBe(97.5);
+    expect(s.bestRuns.lagoon?.time).toBe(97.5);
+    // 다른 코스의 기록은 따로 남는다
+    expect(applyBestRun(s, run(120), "reef")).toBe(true);
+    expect(s.bestRuns).toMatchObject({ lagoon: { time: 97.5 }, reef: { time: 120 } });
   });
 });

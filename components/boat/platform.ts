@@ -10,12 +10,15 @@
 //     requestAd 콜백 이름(adStarted/adFinished/adError)은 포털 QA 도구에서만 확인 가능 — 제출 전 확인 (docs/LAUNCH.md).
 //   포털 밖에서는 CrazyGames init이 끝나지 않을 수 있어 아래 getPlatform이 시간 제한을 건다.
 
-export type PlatformName = "none" | "dev" | "poki" | "crazygames";
+import { iosPlatform } from "./platform-ios";
+
+export type PlatformName = "none" | "dev" | "poki" | "crazygames" | "ios";
 
 export interface Platform {
   name: PlatformName;
   rewardedAvailable: boolean; // 보상형 광고 버튼을 보여 줄지
   purchaseAvailable: boolean; // 서포터 팩 구매 버튼을 보여 줄지
+  restoreAvailable: boolean; // 구매 복원 버튼을 보여 줄지 (앱스토어 심사 필수 항목)
   init(): Promise<void>;
   gameplayStart(): void;
   gameplayStop(): void;
@@ -23,6 +26,8 @@ export interface Platform {
   rewarded(): Promise<boolean>;
   interstitial(): Promise<void>;
   purchase(product: "supporter"): Promise<boolean>;
+  // 예전에 산 서포터 팩이 있으면 true
+  restore(): Promise<boolean>;
 }
 
 // 광고가 도는 동안 게임 소리를 끈다 (포털 정책). BoatApp이 등록한다
@@ -86,12 +91,14 @@ const none: Platform = {
   name: "none",
   rewardedAvailable: false,
   purchaseAvailable: false,
+  restoreAvailable: false,
   init: async () => {},
   gameplayStart() {},
   gameplayStop() {},
   rewarded: async () => false,
   interstitial: async () => {},
   purchase: async () => false,
+  restore: async () => false,
 };
 
 const dev: Platform = {
@@ -172,7 +179,7 @@ export function pickPlatform(search: string, env: string | undefined, isDev: boo
   let q = new URLSearchParams(search).get("platform");
   if (q === "dev" && !isDev) q = null; // 배포본에서 가짜 광고·가짜 결제로 보상을 얻지 못하게
   const want = q ?? env ?? (isDev ? "dev" : "none");
-  return want === "dev" || want === "poki" || want === "crazygames" ? want : "none";
+  return want === "dev" || want === "poki" || want === "crazygames" || want === "ios" ? want : "none";
 }
 
 let current: Platform | null = null;
@@ -181,7 +188,8 @@ let current: Platform | null = null;
 export async function getPlatform(): Promise<Platform> {
   if (current) return current;
   const name = pickPlatform(window.location.search, process.env.NEXT_PUBLIC_GAME_PLATFORM, process.env.NODE_ENV === "development");
-  const p = name === "dev" ? dev : name === "poki" ? poki() : name === "crazygames" ? crazygames() : none;
+  const p =
+    name === "dev" ? dev : name === "poki" ? poki() : name === "crazygames" ? crazygames() : name === "ios" ? iosPlatform(none, withAudioPaused) : none;
   try {
     // 포털 밖(자체 배포·로컬)에서는 init이 영영 끝나지 않을 수 있다 → 8초 안에 못 끝나면 광고 없는 모드
     await Promise.race([p.init(), new Promise((_, no) => setTimeout(() => no(new Error("init timeout")), 8000))]);

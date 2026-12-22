@@ -3,6 +3,8 @@
 import { MISSED_BUOY_MESSAGE, type RacePerks } from "./race";
 import type { ItemId, UpgradeId } from "./paradise";
 import type { MissionKind } from "./meta";
+import type { LeagueDef } from "./league";
+import type { TrackDef } from "./tracks";
 
 export type Locale = "ko" | "en";
 
@@ -21,6 +23,23 @@ const T = {
   start: ["START · 게임 시작", "START"],
   privacy: ["개인정보처리방침", "Privacy Policy"],
   close: ["닫기", "Close"],
+  course: ["코스", "COURSE"],
+  chooseCourse: ["코스 선택", "Choose course"],
+  todayBonus: ["오늘의 코스 · 상금", "TODAY · PRIZE"],
+  unlocksIn: ["{league} 리그에서 열림", "{league} League"],
+  noRecord: ["기록 없음", "No record"],
+  league: ["리그", "League"],
+  leagueUp: ["리그 승격", "LEAGUE UP"],
+  newCourse: ["새 코스", "NEW COURSE"],
+  touchControls: ["터치 조작", "Touch controls"],
+  controlsAuto: ["한 손 · 자동 가속", "One thumb · auto gas"],
+  controlsManual: ["버튼 · 수동", "Buttons · manual"],
+  haptics: ["진동", "Haptics"],
+  on: ["켜짐", "On"],
+  off: ["꺼짐", "Off"],
+  restore: ["구매 복원", "Restore purchases"],
+  restored: ["구매를 복원했어요", "Purchases restored"],
+  nothingToRestore: ["복원할 구매가 없어요", "Nothing to restore"],
   race: ["RACE · 레이스 출전", "RACE"],
   continueToParadise: ["CONTINUE · 파라다이스로", "CONTINUE"],
   timeOverHalf: ["TIME OVER · 상금 50%", "TIME OVER · 50% PRIZE"],
@@ -145,6 +164,8 @@ const MISSION_EN: Record<MissionKind, string> = {
   marlin: "Catch a Golden Marlin",
 };
 
+export const trackName = (l: Locale, tr: TrackDef) => (l === "ko" ? tr.name : tr.nameEn);
+export const leagueName = (l: Locale, lg: LeagueDef) => (l === "ko" ? lg.name : lg.nameEn);
 export const fishName = (l: Locale, ko: string, species: number) => (l === "ko" ? ko : FISH_EN[species] ?? ko);
 export const racerName = (l: Locale, ko: string) => (l === "ko" ? ko : AI_EN[ko] ?? ko);
 export const skinName = (l: Locale, id: string, ko: string) => (l === "ko" ? ko : SKIN_EN[id] ?? ko);

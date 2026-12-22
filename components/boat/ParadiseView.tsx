@@ -2,7 +2,6 @@
 
 import { useState, type ReactNode } from "react";
 import { ART, BG_ART, SKIN_ART, TILE_ART, artBg } from "@/lib/boat/art";
-import { formatTime } from "@/lib/boat/ghost";
 import {
   CATALOG, ITEM_PERKS, LEVELS, PERK_CAPS, RECLAIM_COST, UPGRADES, buyUpgrade, level, luxury, perkLabel, place,
   racePerks, reclaim, sell, upgradeCost,
@@ -20,12 +19,16 @@ export default function ParadiseView({
   onChange,
   onRace,
   side,
+  badge,
+  course,
 }: {
   save: Save;
   skin: string; // 지금 장착한 스킨 (출전 버튼에 그림으로 보여 준다)
   onChange: (s: Save) => void;
   onRace: () => void;
   side: (garage: ReactNode) => ReactNode; // 미션·상점·설정 패널. 정비소 탭 내용을 넘겨받아 끼운다
+  badge?: ReactNode; // 상단 바의 리그 표시
+  course?: ReactNode; // 출전 버튼 위의 코스 표시
 }) {
   const L = getLocale();
   const [tool, setTool] = useState<Tool>("palm");
@@ -119,13 +122,13 @@ export default function ParadiseView({
             </span>
           </div>
         </div>
+        {badge}
         <div className="ml-auto text-right">
           <div className="yp-panel yp-panel--sm inline-flex items-center px-4 py-1">
             <Cr value={money} className="text-[28px] leading-none sm:text-[32px]" />
           </div>
           <div className="yp-label yp-faint mt-1 text-[10px] [@media(max-height:480px)]:hidden">
             RACES {save.races} · BEST {save.bestRank ? `P${save.bestRank}` : "-"} · FISH {save.fishCaught}
-            {save.bestRun && <> · REC {formatTime(save.bestRun.time)}</>}
           </div>
         </div>
       </header>
@@ -174,6 +177,7 @@ export default function ParadiseView({
 
         {/* 출전·효과·미션·상점 */}
         <aside className="yp-scroll flex shrink-0 flex-col gap-3 landscape:w-[300px] landscape:overflow-y-auto landscape:pr-1 lg:landscape:w-[340px]">
+          {course}
           <Btn size="lg" block glow shine onClick={onRace} className="!justify-between !pr-5">
             <span className="flex flex-col items-start leading-none">
               <span className="text-[34px]">{raceMain}</span>
