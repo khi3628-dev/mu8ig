@@ -10,15 +10,20 @@ import {
   disposeObject, disposeSharedMaterials,
 } from "@/lib/boat3d/models";
 import { chop, createHop, stepHop } from "@/lib/boat3d/bounce";
-import { sfxEvents, sfxSnapshot } from "@/lib/boat3d/sfx";
+import { sfxEvents, sfxSnapshot, type SfxEvent } from "@/lib/boat3d/sfx";
 import { RaceAudio, readMuted, writeMuted } from "./raceAudio";
 import RaceHud, { type Hud, type TouchFlag } from "./RaceHud";
 import { music } from "@/components/boat/music";
 import { keyName, onInputLost } from "@/components/boat/input";
+import { haptic, type Haptic } from "@/components/boat/haptics";
 import { skinById } from "@/lib/boat/meta";
 import { getLocale, racerName } from "@/lib/boat/i18n";
-import { boundaryPoints } from "@/lib/boat3d/track";
-import { HORIZON, SUN_DIR, createOceanEnvironment, createSky, createWater, waveHeight } from "@/lib/boat3d/water";
+import { trackById } from "@/lib/boat/tracks";
+import { createFrameGuard, stepFrameGuard } from "@/lib/boat3d/perf";
+import { raceTheme } from "@/lib/boat3d/theme";
+import { boundaryPoints, clearOfCourse, fitCourse } from "@/lib/boat3d/track";
+import { fovForAspect } from "@/lib/boat3d/view";
+import { createOceanEnvironment, createSky, createWater, waveHeight } from "@/lib/boat3d/water";
 
 const FISH_COLORS = [0xc7ced6, 0x3fa3a0, 0x1e4a8a, 0xffd34a];
 const FISH_SIZE = [1.1, 1.4, 2.2, 2.8];
@@ -32,6 +37,16 @@ const TAG_FAR = 150;
 const WAKE_POINTS = 44; // 항적 리본의 마디 수
 const WAKE_STEP = 1.6; // 마디 간격 (m)
 const WAKE_LIFE = 3.2; // 항적이 사라지기까지 (초)
+const SHAKE_TIME = 0.15; // 부딪힌 뒤 카메라가 흔들리는 시간 (초)
+const FINISH_CAM = 1.2; // 완주 뒤 카메라가 돌며 물러나는 시간 (결과 화면으로 넘어가기까지)
+const SHALLOWS = 78; // 섬 둘레 얕은 바다의 반지름 (섬 크기 1 기준, m)
+const SCENERY_GAP = 8; // 풍경이 코스 경계 부표에서 떨어져 있어야 하는 거리 (m)
+const MINIMAP_PAD = 10; // 미니맵 여백 (px)
+
+// 효과음이 나는 순간에 함께 울리는 진동 (출발 신호·부스트·충돌·낚시·랩·완주)
+const HAPTICS: Partial<Record<SfxEvent["type"], Haptic>> = {
+  go: "tap", boost: "boost", contact: "bump", catch: "catch", lap: "lap", finish: "finish",
+};
 
 // 수면 위에 깔리는 것들(항적·그림자·부스트 패드): 물 바로 다음, 다른 물체보다 먼저 그린다.
 // 깊이 검사를 꺼서 출렁이는 수면 격자에 파묻히지 않고, 뒤이어 그리는 선체·부표가 자연스럽게 그 위를 가린다.
@@ -239,7 +254,7 @@ interface WakePoint {
 }
 
 // 제트스키 뒤로 남는 흰 거품 항적. 선미에 붙은 맨 앞 마디가 따라 움직이고, 일정 거리마다 마디를 남긴다
-function createWake(map: THREE.Texture) {
+function createWake(map: THREE.Texture, tint: number) {
   const pos = new Float32Array(WAKE_POINTS * 6), col = new Float32Array(WAKE_POINTS * 8).fill(1), uv = new Float32Array(WAKE_POINTS * 4);
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
@@ -248,7 +263,7 @@ function createWake(map: THREE.Texture) {
   const idx: number[] = [];
   for (let k = 0; k < WAKE_POINTS - 1; k++) idx.push(k * 2, k * 2 + 1, k * 2 + 2, k * 2 + 1, k * 2 + 3, k * 2 + 2);
   geo.setIndex(idx);
-  const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map, vertexColors: true, side: THREE.DoubleSide, ...SURFACE }));
+  const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map, color: tint, vertexColors: true, side: THREE.DoubleSide, ...SURFACE }));
   mesh.frustumCulled = false;
   mesh.renderOrder = SURFACE_ORDER;
   const trail: WakePoint[] = [];
@@ -284,7 +299,7 @@ function createWake(map: THREE.Texture) {
 
 // 물보라 입자 (링 버퍼). 입자마다 크기와 불투명도가 다르다. 수면에 닿을 때는 흐려지며 사라져서
 // 화면을 향한 사각형이 수면에 잘린 자국이 보이지 않는다
-function createSpray(count: number, map: THREE.Texture) {
+function createSpray(count: number, map: THREE.Texture, tint: number) {
   const pos = new Float32Array(count * 3).fill(-9999), look = new Float32Array(count * 3);
   const vel = new Float32Array(count * 3);
   const life = new Float32Array(count), span = new Float32Array(count).fill(1), floor = new Float32Array(count);
@@ -293,7 +308,7 @@ function createSpray(count: number, map: THREE.Texture) {
   geo.setAttribute("position", new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
   geo.setAttribute("aLook", new THREE.BufferAttribute(look, 3).setUsage(THREE.DynamicDrawUsage));
   const material = new THREE.ShaderMaterial({
-    uniforms: { uMap: { value: map }, uScale: { value: 360 } },
+    uniforms: { uMap: { value: map }, uScale: { value: 360 }, uTint: { value: new THREE.Color(tint) } },
     transparent: true,
     depthWrite: false,
     vertexShader: /* glsl */ `
@@ -312,12 +327,13 @@ function createSpray(count: number, map: THREE.Texture) {
     `,
     fragmentShader: /* glsl */ `
       uniform sampler2D uMap;
+      uniform vec3 uTint; // 노을·저녁에는 흰 물보라가 혼자 밝게 뜨지 않게 하늘빛을 입힌다
       varying float vAlpha;
       varying float vKind;
       void main() {
         float a = texture2D(uMap, vec2((gl_PointCoord.x + vKind) * 0.5, gl_PointCoord.y)).a * vAlpha;
         if (a < 0.01) discard;
-        gl_FragColor = vec4(mix(vec3(0.8, 0.93, 1.0), vec3(1.0), a), a);
+        gl_FragColor = vec4(mix(vec3(0.8, 0.93, 1.0), vec3(1.0), a) * uTint, a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
@@ -384,11 +400,15 @@ function mulberry(seed: number) {
   };
 }
 
-export default function RaceView3D({ stats, perks, ghost, skin, sfx, onFinish }: RaceScreenProps) {
+export default function RaceView3D({ stats, perks, ghost, track, trophies, prizeBonus, controls, skin, sfx, onFinish }: RaceScreenProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const miniRef = useRef<HTMLCanvasElement>(null);
-  const touchRef = useRef({ gas: false, brake: false, left: false, right: false, fish: false, gear: false, view: false });
-  const [hud, setHud] = useState<Hud>(() => toHud(createRace(), false));
+  // steer: 한 손 조작에서 화면을 끈 만큼의 조향 값 (-1..1)
+  const touchRef = useRef({ gas: false, brake: false, left: false, right: false, fish: false, gear: false, view: false, steer: 0 });
+  const [hud, setHud] = useState<Hud>(() => toHud(createRace(Math.random, stats, perks, ghost, { track, trophies, prizeBonus }), false));
+  // 터치 기기에서 조작 설정이 auto면 한 손 조작: 출발하면 알아서 가속하고, 화면을 좌우로 끌어 방향을 잡는다
+  const [coarse] = useState(() => typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches);
+  const oneHand = coarse && controls === "auto";
 
   // 마지막 랩이면 더 급한 곡으로
   useEffect(() => music.play(hud.lap === LAPS ? "race-final" : "race"), [hud.lap]);
@@ -405,17 +425,21 @@ export default function RaceView3D({ stats, perks, ghost, skin, sfx, onFinish }:
   useEffect(() => {
     const canvas = canvasRef.current!;
     const mini = miniRef.current!.getContext("2d")!;
+    // 코스마다 하늘·바다·조명이 다르다 (낮·노을·저녁)
+    const theme = raceTheme(trackById(track).theme);
     // 터치 기기는 대체로 GPU가 약하다: 안티알리아스·그림자를 끄고 해상도·물 격자·입자 수를 낮춘다
-    const coarse = window.matchMedia("(pointer: coarse)").matches;
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: !coarse });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, coarse ? 1.5 : 2));
+    // 그래도 버벅이면 달리는 중에 해상도를 더 낮춘다 (프레임 지키기)
+    let pixelRatio = Math.min(window.devicePixelRatio, coarse ? 1.5 : 2);
+    const frameGuard = createFrameGuard();
+    renderer.setPixelRatio(pixelRatio);
     renderer.toneMapping = THREE.NeutralToneMapping; // 선체·슈트의 원색이 탁해지지 않는다
-    renderer.toneMappingExposure = 1.05;
+    renderer.toneMappingExposure = theme.exposure;
     renderer.shadowMap.enabled = !coarse;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(HORIZON, 0.0008);
-    scene.environment = createOceanEnvironment(renderer);
+    scene.fog = new THREE.FogExp2(theme.fog, 0.0008);
+    scene.environment = createOceanEnvironment(renderer, theme.env);
     const camera = new THREE.PerspectiveCamera(62, 1, 0.5, 4000);
     // 장면에 붙지 않은 텍스처·재질도 닫을 때 함께 버리도록 모아 둔다
     const trash: { dispose(): void }[] = [];
@@ -429,17 +453,25 @@ export default function RaceView3D({ stats, perks, ghost, skin, sfx, onFinish }:
       return o;
     };
 
-    const sky = createSky();
+    const sky = createSky(theme.sky);
     scene.add(sky);
     const waterSegs = coarse ? 120 : 240, waterCell = 2200 / waterSegs;
+    const sea = theme.water;
     const water = createWater(
-      { amp: 0.35, freq: 1, ripple: 1, rippleFreq: 1, foam: 0.28, spark: 1, deep: 0x0a4f7d, shallow: 0x1fb5c9, fogNear: 300, fogFar: 1300, natural: true },
+      {
+        amp: 0.35, freq: 1, ripple: 1, rippleFreq: 1, foam: sea.foamAmount, spark: sea.sparkAmount, deep: sea.deep, shallow: sea.shallow,
+        fogNear: 300, fogFar: 1300, natural: true,
+        sky: sea.sky, horizon: theme.fog, sunDir: theme.sunDir, sunColor: sea.spark, foamColor: sea.foam,
+      },
       2200, waterSegs,
     );
     water.renderOrder = WATER_ORDER;
     scene.add(water);
-    scene.add(new THREE.HemisphereLight(0xcfe9ff, 0x2a6a8a, 0.9));
-    const sun = new THREE.DirectionalLight(0xfff1d6, 2.6);
+    scene.add(new THREE.HemisphereLight(theme.hemi.sky, theme.hemi.ground, theme.hemi.intensity));
+    const sun = new THREE.DirectionalLight(theme.sun.color, theme.sun.intensity);
+    // 수면 그림자가 밀리는 방향. 해가 낮은 코스에서 그림자가 제트스키에서 멀리 떨어져 나가지 않게, 고도 30° 아래로는 보지 않는다
+    const shadeDir = theme.sunDir.clone();
+    if (shadeDir.y < 0.5) shadeDir.setY(0).setLength(Math.sqrt(0.75)).setY(0.5);
     if (!coarse) {
       // 그림자는 내 제트스키 둘레만 (물은 그림자를 받지 않으므로 선체·라이더끼리 드리우는 그림자)
       sun.castShadow = true;
@@ -450,13 +482,13 @@ export default function RaceView3D({ stats, perks, ghost, skin, sfx, onFinish }:
     }
     scene.add(sun, sun.target);
 
-    const state = createRace(Math.random, stats, perks, ghost);
+    const state = createRace(Math.random, stats, perks, ghost, { track, trophies, prizeBonus });
     const rand = mulberry(7);
     const waveAt = (x: number, z: number, t: number) => waveHeight(x, z, t, 1, 0.35);
 
     // 코스: 경계 부표, 체크포인트 게이트, 부스트 패드
     const edgePts = boundaryPoints(state.course, TRACK_HALF);
-    const edgeBuoys = createBuoys(edgePts.length);
+    const edgeBuoys = createBuoys(edgePts.length, theme.glow * 0.5);
     scene.add(edgeBuoys);
 
     const n = state.course.length;
@@ -466,7 +498,7 @@ export default function RaceView3D({ stats, perks, ghost, skin, sfx, onFinish }:
     const gates = state.course.map((c, i) => {
       const prev = state.course[(i - 1 + n) % n];
       const next = state.course[(i + 1) % n];
-      const accent = new THREE.MeshStandardMaterial({ color: GATE, roughness: 0.45 });
+      const accent = new THREE.MeshStandardMaterial({ color: GATE, roughness: 0.45, emissive: GATE, emissiveIntensity: theme.glow * 0.6 });
       const lamp = new THREE.MeshBasicMaterial({ color: LAMP });
       const gate = createGate(TRACK_HALF, accent, lamp, i === 0 ? startBanner : idleBanner);
       gate.group.position.set(c.x, 0, c.y);
@@ -476,12 +508,17 @@ export default function RaceView3D({ stats, perks, ghost, skin, sfx, onFinish }:
     });
     const markGate = (i: number, on: boolean) => {
       gates[i].accent.color.setHex(on ? NEXT_GATE : GATE);
+      gates[i].accent.emissive.setHex(on ? NEXT_GATE : GATE);
       gates[i].lamp.color.setHex(on ? NEXT_LAMP : LAMP);
       if (i > 0) gates[i].flag.material = on ? nextBanner : idleBanner;
     };
     // 다음 게이트 표시: 기둥에서 솟는 빛기둥 두 개와 그 위에서 도는 금색 화살촉
     const marker = new THREE.Group();
-    const pillarMat = new THREE.MeshBasicMaterial({ map: pillarTexture(), color: NEXT_GATE, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    // 노을·저녁 하늘에서는 빛을 더하는 방식으로 그려야 금색 기둥이 하늘빛에 묻히지 않는다
+    const pillarMat = new THREE.MeshBasicMaterial({
+      map: pillarTexture(), color: NEXT_GATE, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      blending: theme.glow > 0 ? THREE.AdditiveBlending : THREE.NormalBlending,
+    });
     const pillarGeo = new THREE.CylinderGeometry(0.8, 0.8, 60, 14, 1, true);
     for (const side of [1, -1]) {
       const pillar = new THREE.Mesh(pillarGeo, pillarMat);
@@ -495,10 +532,11 @@ export default function RaceView3D({ stats, perks, ghost, skin, sfx, onFinish }:
     marker.add(arrow);
     scene.add(marker);
 
-    // 부스트 패드: 진행 방향으로 흐르는 화살 무늬
+    // 부스트 패드: 진행 방향으로 흐르는 화살 무늬. 노을·저녁 코스에서는 둘레 물 위로 빛이 번진다
+    const padSpan = theme.glow > 0 ? 1.7 : 1; // 번지는 빛을 그릴 자리만큼 판을 넓힌다 (패드 크기는 그대로)
     const padMat = new THREE.ShaderMaterial({
       ...SURFACE,
-      uniforms: { uTime: { value: 0 } },
+      uniforms: { uTime: { value: 0 }, uGlow: { value: theme.glow }, uSpan: { value: padSpan } },
       vertexShader: /* glsl */ `
         varying vec2 vUv;
         void main() {
@@ -507,24 +545,25 @@ export default function RaceView3D({ stats, perks, ghost, skin, sfx, onFinish }:
         }
       `,
       fragmentShader: /* glsl */ `
-        uniform float uTime;
+        uniform float uTime, uGlow, uSpan;
         varying vec2 vUv;
         void main() {
-          vec2 p = vUv * 2.0 - 1.0;
+          vec2 p = (vUv * 2.0 - 1.0) * uSpan;
           float r = length(p);
           float disc = smoothstep(1.0, 0.92, r);
           float ring = smoothstep(0.07, 0.0, abs(r - 0.9));
           float k = fract((p.x + abs(p.y) * 0.8) * 1.5 - uTime * 1.6);
           float chev = smoothstep(0.0, 0.07, k) * smoothstep(0.5, 0.4, k) * smoothstep(0.86, 0.7, r) * smoothstep(0.66, 0.56, abs(p.y));
           float pulse = 0.85 + 0.15 * sin(uTime * 5.0);
-          vec3 col = mix(vec3(0.1, 0.82, 1.0), vec3(1.0), chev * 0.6 + ring * 0.35);
-          gl_FragColor = vec4(col, (disc * 0.2 + chev * 0.85 + ring * 0.8) * pulse);
+          vec3 col = mix(vec3(0.1, 0.82, 1.0), vec3(1.0), chev * 0.6 + ring * 0.35) * (1.0 + 0.5 * uGlow);
+          float halo = uGlow * 0.6 * exp(-max(r - 0.9, 0.0) * 3.4) * smoothstep(uSpan, uSpan - 0.25, r);
+          gl_FragColor = vec4(col, max(disc * (0.2 + 0.22 * uGlow) + chev * 0.85 + ring * 0.8, halo) * pulse);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }
       `,
     });
-    const padGeo = new THREE.PlaneGeometry(11.6, 11.6).rotateX(-Math.PI / 2);
+    const padGeo = new THREE.PlaneGeometry(11.6 * padSpan, 11.6 * padSpan).rotateX(-Math.PI / 2);
     const pads = state.boostPads.map((p, j) => {
       const from = state.course[(j * 2 + 1) % n], to = state.course[(j * 2 + 2) % n];
       const m = onSurface(new THREE.Mesh(padGeo, padMat), SURFACE_ORDER - 0.05);
@@ -533,8 +572,8 @@ export default function RaceView3D({ stats, perks, ghost, skin, sfx, onFinish }:
       return m;
     });
 
-    // 풍경: 먼 섬(둘레에 얕은 바다)과 요트
-    const lagoonMat = new THREE.MeshBasicMaterial({ map: lagoonTexture(), ...SURFACE });
+    // 풍경: 먼 섬(둘레에 얕은 바다)과 요트. 어느 코스에서든 코스 위나 경계 부표 안쪽에 걸치지 않게 바깥으로 밀어 놓는다
+    const lagoonMat = new THREE.MeshBasicMaterial({ map: lagoonTexture(), color: theme.shallows, ...SURFACE });
     const lagoonGeo = new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2);
     for (let k = 0; k < 9; k++) {
       const a = (k / 9) * Math.PI * 2 + rand() * 0.4;
@@ -543,10 +582,12 @@ export default function RaceView3D({ stats, perks, ghost, skin, sfx, onFinish }:
       isl.rotation.y = rand() * Math.PI * 2;
       const size = 0.9 + rand() * 0.9;
       isl.scale.setScalar(size);
+      const spot = clearOfCourse(state.course, isl.position.x, isl.position.z, size * SHALLOWS + TRACK_HALF + SCENERY_GAP);
+      isl.position.set(spot.x, 0, spot.y);
       scene.add(isl);
       const lagoon = onSurface(new THREE.Mesh(lagoonGeo, lagoonMat), SURFACE_ORDER - 0.1);
       lagoon.position.copy(isl.position);
-      lagoon.scale.setScalar(size * 78);
+      lagoon.scale.setScalar(size * SHALLOWS);
     }
     const boats: { obj: THREE.Group; phase: number }[] = [];
     for (let k = 0; k < 7; k++) {
@@ -554,9 +595,11 @@ export default function RaceView3D({ stats, perks, ghost, skin, sfx, onFinish }:
       const y = sailing ? createSailYacht() : createSuperyacht();
       const a = ((sailing ? k + 0.5 : k) / (sailing ? 3 : 4)) * Math.PI * 2 + rand() * 0.9; // 서로 겹치지 않게 방위를 나눠 놓는다
       const far = sailing ? 0.82 + rand() * 0.25 : 1;
-      y.position.set(Math.cos(a) * 330 * far, 0, Math.sin(a) * 250 * far);
+      const scale = sailing ? 26 : 55; // 선체 길이는 scale의 약 1.1배이고, 어느 쪽을 보고 있든 그 절반 넘게 코스에서 떨어뜨린다
+      const spot = clearOfCourse(state.course, Math.cos(a) * 330 * far, Math.sin(a) * 250 * far, scale * 0.6 + TRACK_HALF + SCENERY_GAP);
+      y.position.set(spot.x, 0, spot.y);
       y.rotation.y = rand() * Math.PI * 2;
-      y.scale.setScalar(sailing ? 26 : 55);
+      y.scale.setScalar(scale);
       scene.add(y);
       boats.push({ obj: y, phase: rand() * 6 });
     }
@@ -577,7 +620,7 @@ export default function RaceView3D({ stats, perks, ghost, skin, sfx, onFinish }:
       }
       scene.add(s.group);
       const shade = onSurface(new THREE.Mesh(shadeGeo, new THREE.MeshBasicMaterial({ map: blobTex, color: 0x012033, opacity: 0.55, ...SURFACE })), SURFACE_ORDER + 0.05);
-      const wake = createWake(wakeTex);
+      const wake = createWake(wakeTex, theme.tint);
       onSurface(wake.mesh);
       return { ...s, tag, shade, wake, hop: createHop(), roll: 0, prevHeading: r.heading, acc: 0 };
     });
@@ -612,7 +655,7 @@ export default function RaceView3D({ stats, perks, ghost, skin, sfx, onFinish }:
 
     // 물보라: 잘게 튀는 물방울과, 그 사이를 채우는 옅은 물안개
     const detail = coarse ? 0.5 : 1;
-    const spray = createSpray(coarse ? 1300 : 2800, keep(sprayTexture()));
+    const spray = createSpray(coarse ? 1300 : 2800, keep(sprayTexture()), theme.tint);
     scene.add(spray.points);
     const drop = (x: number, y: number, z: number, surf: number, vx: number, vy: number, vz: number) =>
       spray.emit(x, y, z, surf, vx, vy, vz, 0.45 + Math.random() * 0.45, 0.3 + Math.random() * 0.35, 1.2, 0.95);
@@ -644,7 +687,8 @@ export default function RaceView3D({ stats, perks, ghost, skin, sfx, onFinish }:
     audioRef.current = audio;
     let sfxPrev = { ...sfxSnapshot(state), count: 0 }; // 첫 프레임에 "3" 삐 소리가 나게
     let throttleOn = false;
-    let shake = 0; // 충돌 직후 카메라 흔들림 (초)
+    let shake = 0; // 충돌 직후 카메라 흔들림 (남은 초)
+    let doneFor = 0; // 레이스가 끝난 뒤 흐른 시간 (초)
     let seenContacts = 0;
     const onKeyDown = (e: KeyboardEvent) => {
       const k = keyName(e);
@@ -662,10 +706,11 @@ export default function RaceView3D({ stats, perks, ghost, skin, sfx, onFinish }:
     const onKeyUp = (e: KeyboardEvent) => keys.delete(keyName(e));
     const offInputLost = onInputLost(() => {
       keys.clear();
-      Object.assign(touchRef.current, { gas: false, brake: false, left: false, right: false });
+      Object.assign(touchRef.current, { gas: false, brake: false, left: false, right: false, steer: 0 });
     });
     const onResize = () => {
       const w = canvas.clientWidth, h = canvas.clientHeight;
+      if (!w || !h) return;
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
@@ -686,7 +731,16 @@ export default function RaceView3D({ stats, perks, ghost, skin, sfx, onFinish }:
     let raf = 0;
     let finished = false;
 
+    const fit = fitCourse(state.course, mini.canvas.width, mini.canvas.height, MINIMAP_PAD, TRACK_HALF);
+
     const loop = (now: number) => {
+      // 프레임 지키기: 느린 프레임이 이어지면 해상도를 한 단계 낮춘다
+      const ratio = stepFrameGuard(frameGuard, now - last, pixelRatio);
+      if (ratio !== pixelRatio) {
+        pixelRatio = ratio;
+        renderer.setPixelRatio(ratio);
+        spray.setViewport(renderer.domElement.height);
+      }
       const dt = Math.min((now - last) / 1000, 0.1);
       last = now;
       const t = now / 1000;
@@ -701,11 +755,14 @@ export default function RaceView3D({ stats, perks, ghost, skin, sfx, onFinish }:
         audio?.play({ type: "gear" });
       }
       touch.gear = false;
-      const throttle = (on("w", "arrowup") || touch.gas ? 1 : 0) - (on("s", "arrowdown") || touch.brake ? 1 : 0);
+      const braking = on("s", "arrowdown") || touch.brake;
+      // 한 손 조작은 알아서 가속하고(출발 신호 전에는 규칙 쪽이 움직이지 않게 잡아 둔다), 브레이크를 누르는 동안만 멈춘다
+      const throttle = oneHand ? (braking ? -1 : 1) : (on("w", "arrowup") || touch.gas ? 1 : 0) - (braking ? 1 : 0);
       throttleOn = throttle > 0;
+      const steerKeys = (on("d", "arrowright") || touch.right ? 1 : 0) - (on("a", "arrowleft") || touch.left ? 1 : 0);
       updateRace(state, dt, {
         throttle,
-        steer: (on("d", "arrowright") || touch.right ? 1 : 0) - (on("a", "arrowleft") || touch.left ? 1 : 0),
+        steer: THREE.MathUtils.clamp(steerKeys + touch.steer, -1, 1),
         fish: firstPerson ? autoCatch : fishPressed || touch.fish,
         reverse,
       });
@@ -719,7 +776,7 @@ export default function RaceView3D({ stats, perks, ghost, skin, sfx, onFinish }:
       water.position.set(Math.round(p0.x / waterCell) * waterCell, 0, Math.round(p0.y / waterCell) * waterCell);
       sky.position.copy(camera.position);
       sun.target.position.set(p0.x, 0, p0.y);
-      sun.position.copy(SUN_DIR).multiplyScalar(90).add(sun.target.position);
+      sun.position.copy(theme.sunDir).multiplyScalar(90).add(sun.target.position);
 
       // 부표·패드·요트는 파도를 따라 출렁인다
       edgePts.forEach((p, i) => {
@@ -753,17 +810,21 @@ export default function RaceView3D({ stats, perks, ghost, skin, sfx, onFinish }:
       arrow.position.y = 17.5 + Math.sin(t * 2.4) * 0.7;
       arrow.rotation.y = t * 1.6;
 
+      // 레이스가 끝나면(완주·시간 초과) 규칙 쪽 상태는 그 자리에서 멈춘다. 화면에서는 물보라·튐·엔진 소리가 금방 잦아들게 한다
+      if (state.done) doneFor += dt;
+      const coast = state.done ? Math.max(0, 1 - doneFor / 0.5) : 1;
+
       // 레이서
       state.racers.forEach((r, i) => {
         const ski = skis[i];
         const dirX = Math.cos(r.heading), dirZ = Math.sin(r.heading);
         const ahead = waveAt(r.x + dirX * 1.6, r.y + dirZ * 1.6, t);
         const behind = waveAt(r.x - dirX * 1.6, r.y - dirZ * 1.6, t);
-        const speed = Math.abs(r.speed);
+        const speed = Math.abs(r.speed) * coast;
         const speedFrac = Math.min(speed / 30, 1.3);
         const surf = waveAt(r.x, r.y, t);
         // 통통 튀기: 빠르게 파도를 넘으면 떠올랐다가 착수한다
-        const impact = stepHop(ski.hop, surf + chop(r.x, r.y, t) + RIDE_HEIGHT, dt, r.speed / 30);
+        const impact = stepHop(ski.hop, surf + chop(r.x, r.y, t) + RIDE_HEIGHT, dt, (r.speed * coast) / 30);
         ski.group.position.set(r.x, ski.hop.y, r.y);
         if (ski.tag) showTag(ski.tag, ski.group.position);
         const nose = Math.atan2(ahead - behind, 3.2) + 0.07 * speedFrac + (ski.hop.airborne ? 0.1 : 0);
@@ -777,8 +838,8 @@ export default function RaceView3D({ stats, perks, ghost, skin, sfx, onFinish }:
 
         // 수면 그림자: 태양 반대쪽으로 살짝 밀리고, 떠오르면 옅어진다
         const lift = Math.max(0, ski.hop.y - surf - RIDE_HEIGHT);
-        const cast = (1.1 + lift) / SUN_DIR.y;
-        ski.shade.position.set(r.x - SUN_DIR.x * cast, surf, r.y - SUN_DIR.z * cast);
+        const cast = (1.1 + lift) / shadeDir.y;
+        ski.shade.position.set(r.x - shadeDir.x * cast, surf, r.y - shadeDir.z * cast);
         ski.shade.rotation.y = -r.heading;
         ski.shade.material.opacity = 0.55 / (1 + lift * 1.5);
 
@@ -844,16 +905,21 @@ export default function RaceView3D({ stats, perks, ghost, skin, sfx, onFinish }:
           rival = { dist: nearD, closing, speedFrac: near.speed / 30 };
         }
         audio.update({
-          speedFrac: Math.min(Math.abs(p0.speed) / 30, 1.3),
-          throttle: throttleOn && state.time >= 0,
+          speedFrac: Math.min((Math.abs(p0.speed) * coast) / 30, 1.3),
+          throttle: throttleOn && state.time >= 0 && !state.done,
           airborne: skis[0].hop.airborne,
           boosting: p0.boost > 0,
           rival,
         });
-        const snap = sfxSnapshot(state);
-        for (const ev of sfxEvents(sfxPrev, snap)) audio.play(ev);
-        sfxPrev = snap;
       }
+      // 효과음과 진동은 상태가 바뀌는 순간에 한 번씩 (같은 사건에 소리와 진동이 함께 난다)
+      const snap = sfxSnapshot(state);
+      for (const ev of sfxEvents(sfxPrev, snap)) {
+        audio?.play(ev);
+        const buzz = HAPTICS[ev.type];
+        if (buzz) haptic(buzz);
+      }
+      sfxPrev = snap;
 
       spray.update(dt);
 
@@ -884,7 +950,7 @@ export default function RaceView3D({ stats, perks, ghost, skin, sfx, onFinish }:
       }
       // 물고기가 뛰어오른 자리에 물결 링
       while (ringPool.length < state.fish.length) {
-        ringPool.push(onSurface(new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, opacity: 0.8, ...SURFACE }))));
+        ringPool.push(onSurface(new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: theme.tint, opacity: 0.8, ...SURFACE }))));
       }
       ringPool.forEach((r, i) => {
         const f = state.fish[i];
@@ -894,7 +960,7 @@ export default function RaceView3D({ stats, perks, ghost, skin, sfx, onFinish }:
         const spread = 1 - f.life / f.maxLife;
         r.position.set(f.x, waveAt(f.x, f.y, t), f.y);
         r.scale.setScalar(1 + spread * 2);
-        r.material.color.setHex(near ? 0xffd23a : 0xffffff);
+        r.material.color.setHex(near ? 0xffd23a : theme.tint);
         r.material.opacity = 0.85 * (1 - spread * 0.7);
       });
 
@@ -910,7 +976,7 @@ export default function RaceView3D({ stats, perks, ghost, skin, sfx, onFinish }:
       const cx = Math.cos(camHeading), cz = Math.sin(camHeading);
       const intro = Math.max(0, -state.time) / 3;
       if (state.contacts > seenContacts) {
-        shake = 0.3;
+        shake = SHAKE_TIME;
         // 범퍼카처럼 살짝 튀어 오른다
         const hop = skis[0].hop;
         hop.vy = Math.max(hop.vy, 2.4);
@@ -918,10 +984,13 @@ export default function RaceView3D({ stats, perks, ghost, skin, sfx, onFinish }:
       }
       seenContacts = state.contacts;
       shake = Math.max(0, shake - dt);
-      const jolt = shake * 1.2;
+      const jolt = (shake / SHAKE_TIME) * 0.36; // 짧고 세게 흔들리다 바로 잦아든다
+      // 완주하면 카메라가 제트스키 옆으로 살짝 돌며 물러난다 (1인칭이었어도 이때는 밖에서 본다)
+      const finale = p0.finishTime !== null ? THREE.MathUtils.smootherstep(doneFor / FINISH_CAM, 0, 1) : 0;
+      const inside = firstPerson && finale === 0;
       const me = skis[0].group;
-      skis[0].body.visible = !firstPerson; // 1인칭에서는 카메라를 가리는 머리·몸통을 숨기고 팔과 핸들바만 남긴다
-      if (firstPerson) {
+      skis[0].body.visible = !inside; // 1인칭에서는 카메라를 가리는 머리·몸통을 숨기고 팔과 핸들바만 남긴다
+      if (inside) {
         // 라이더 눈높이에서 핸들바 너머 앞을 본다. 제트스키의 출렁임·기울기를 그대로 따라간다
         me.updateMatrixWorld();
         me.localToWorld(eye.copy(RIDER_EYE));
@@ -930,20 +999,26 @@ export default function RaceView3D({ stats, perks, ghost, skin, sfx, onFinish }:
         camera.lookAt(aim);
         camera.near = 0.12;
       } else {
+        // 세로로 든 화면은 위아래가 길다: 조금 더 높이서 내려다봐 하늘 대신 앞쪽 물길이 화면을 채우게 한다
+        const tall = THREE.MathUtils.clamp((1 - camera.aspect) * 2, 0, 1);
+        const back = 10.5 + intro * 15 + finale * 3 + tall, around = camHeading + finale * 0.5;
         camera.position.set(
-          p0.x - cx * (10.5 + intro * 15) + (Math.random() - 0.5) * jolt,
-          4.6 + intro * 9.3 + (Math.random() - 0.5) * jolt,
-          p0.y - cz * (10.5 + intro * 15) + (Math.random() - 0.5) * jolt,
+          p0.x - Math.cos(around) * back + (Math.random() - 0.5) * jolt,
+          4.6 + intro * 9.3 + finale * 0.8 + tall * 1.6 + (Math.random() - 0.5) * jolt,
+          p0.y - Math.sin(around) * back + (Math.random() - 0.5) * jolt,
         );
-        camera.lookAt(p0.x + cx * 9, 1.7, p0.y + cz * 9);
+        const lead = 9 * (1 - finale); // 물러나면서 시선은 앞쪽 물길에서 제트스키로 옮겨 온다
+        camera.lookAt(p0.x + cx * lead, 1.7 - tall * 2.2, p0.y + cz * lead);
         camera.near = 0.5;
       }
-      const fov = (firstPerson ? 74 : 62) + Math.min(Math.abs(p0.speed) / 30, 1.3) * 9 + (p0.boost > 0 ? 6 : 0);
+      // 세로로 든 화면에서는 가로 시야각이 좁아지지 않게 세로 시야각을 넓힌다
+      const rush = (Math.min(Math.abs(p0.speed) / 30, 1.3) * 9 + (p0.boost > 0 ? 6 : 0)) * coast; // 빠를수록 넓어지는 속도감
+      const fov = fovForAspect(inside ? 74 : 62, rush, camera.aspect);
       camera.fov += (fov - camera.fov) * (1 - Math.exp(-5 * dt));
       camera.updateProjectionMatrix();
 
       renderer.render(scene, camera);
-      drawMinimap(mini, state);
+      drawMinimap(mini, state, fit);
 
       hudTimer -= dt;
       if (hudTimer <= 0) {
@@ -952,7 +1027,7 @@ export default function RaceView3D({ stats, perks, ghost, skin, sfx, onFinish }:
       }
       if (state.done && !finished) {
         finished = true;
-        setTimeout(() => onFinish(raceResult(state)), 1200);
+        setTimeout(() => onFinish(raceResult(state)), FINISH_CAM * 1000);
       }
       raf = requestAnimationFrame(loop);
     };
@@ -981,7 +1056,7 @@ export default function RaceView3D({ stats, perks, ghost, skin, sfx, onFinish }:
       disposeSharedMaterials();
       renderer.dispose();
     };
-  }, [onFinish, stats, perks, ghost, skin, sfx]);
+  }, [onFinish, stats, perks, ghost, track, trophies, prizeBonus, skin, sfx, coarse, oneHand]);
 
   const setTouch = (k: TouchFlag, on: boolean) => {
     touchRef.current[k] = on;
@@ -990,21 +1065,24 @@ export default function RaceView3D({ stats, perks, ghost, skin, sfx, onFinish }:
     touchRef.current.left = dir < 0;
     touchRef.current.right = dir > 0;
   };
+  const setDrag = (steer: number) => {
+    touchRef.current.steer = steer;
+  };
 
   return (
-    <div className="relative h-full w-full select-none text-white">
+    <div className="relative h-full w-full touch-none select-none text-white">
       <canvas ref={canvasRef} className="h-full w-full" />
-      <RaceHud hud={hud} muted={muted} miniRef={miniRef} onToggleMute={toggleMute} onTouch={setTouch} onSteer={setSteer} />
+      <RaceHud hud={hud} muted={muted} miniRef={miniRef} oneHand={oneHand} onToggleMute={toggleMute} onTouch={setTouch} onSteer={setSteer} onDrag={setDrag} />
     </div>
   );
 }
 
-function drawMinimap(ctx: CanvasRenderingContext2D, s: RaceState) {
+// 미니맵: 코스마다 크기와 모양이 달라서, 그 코스의 경계 상자에 맞춘 배율(fit)로 그린다
+function drawMinimap(ctx: CanvasRenderingContext2D, s: RaceState, fit: { scale: number; ox: number; oy: number }) {
   const { width: w, height: h } = ctx.canvas;
   ctx.clearRect(0, 0, w, h);
-  const scale = (w - 20) / 440;
-  const mx = (x: number) => w / 2 + x * scale;
-  const my = (y: number) => h / 2 + y * scale;
+  const mx = (x: number) => fit.ox + x * fit.scale;
+  const my = (y: number) => fit.oy + y * fit.scale;
   ctx.strokeStyle = "rgba(125,211,252,0.8)";
   ctx.lineWidth = 3;
   ctx.beginPath();

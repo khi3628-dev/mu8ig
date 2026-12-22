@@ -14,6 +14,9 @@ vec2 waveG(vec2 p, float t) {
 export const SUN_DIR = new THREE.Vector3(0.4, 0.55, -0.45).normalize();
 export const HORIZON = 0xcfe9f7;
 
+// 셰이더에 선형 값 그대로 넣는 색 (0xRRGGBB로 쓰면 sRGB로 읽혀 값이 달라진다)
+export const linear = (r: number, g: number, b: number) => new THREE.Color().setRGB(r, g, b);
+
 export function waveHeight(x: number, z: number, t: number, freq = 1, amp = 0.35) {
   const px = x * freq, pz = z * freq;
   const h =
@@ -35,6 +38,12 @@ export interface WaterOptions {
   fogNear: number;
   fogFar: number;
   natural?: boolean; // 잔물결을 여러 방향으로 섞고 멀리서는 잦아들게 한다 (넓은 바다에서 격자무늬가 보이지 않게)
+  // 아래는 코스 테마용. 비워 두면 맑은 낮 색이다
+  sky?: number; // 수면에 비치는 하늘색
+  horizon?: number; // 멀리서 섞여 드는 수평선 색
+  sunDir?: THREE.Vector3;
+  sunColor?: THREE.Color; // 태양 반사 색 (선형 값)
+  foamColor?: number;
 }
 
 export function createWater(o: WaterOptions, size: number, segments: number) {
@@ -49,9 +58,11 @@ export function createWater(o: WaterOptions, size: number, segments: number) {
       uSpark: { value: o.spark },
       uDeep: { value: new THREE.Color(o.deep) },
       uShallow: { value: new THREE.Color(o.shallow) },
-      uSky: { value: new THREE.Color(0x8fcdf5) },
-      uHorizon: { value: new THREE.Color(HORIZON) },
-      uSunDir: { value: SUN_DIR },
+      uSky: { value: new THREE.Color(o.sky ?? 0x8fcdf5) },
+      uHorizon: { value: new THREE.Color(o.horizon ?? HORIZON) },
+      uSunDir: { value: o.sunDir ?? SUN_DIR },
+      uSunCol: { value: o.sunColor ?? linear(1.0, 0.95, 0.82) },
+      uFoamCol: { value: new THREE.Color(o.foamColor ?? 0xffffff) },
       uFogNear: { value: o.fogNear },
       uFogFar: { value: o.fogFar },
       uNatural: { value: o.natural ? 1 : 0 },
@@ -72,7 +83,7 @@ export function createWater(o: WaterOptions, size: number, segments: number) {
     `,
     fragmentShader: /* glsl */ `
       uniform float uTime, uAmp, uFreq, uRipple, uRipFreq, uFoam, uSpark, uFogNear, uFogFar, uNatural;
-      uniform vec3 uDeep, uShallow, uSky, uHorizon, uSunDir;
+      uniform vec3 uDeep, uShallow, uSky, uHorizon, uSunDir, uSunCol, uFoamCol;
       varying vec3 vWorld;
       varying float vH;
       ${WAVE_GLSL}
@@ -99,8 +110,8 @@ export function createWater(o: WaterOptions, size: number, segments: number) {
         vec3 col = mix(uDeep, uShallow, clamp(0.45 + vH * 0.45, 0.0, 1.0));
         col = mix(col, uSky, fres * 0.8);
         vec3 H = normalize(normalize(uSunDir) + V);
-        col += vec3(1.0, 0.95, 0.82) * pow(max(dot(N, H), 0.0), 220.0) * 1.6 * uSpark;
-        col = mix(col, vec3(1.0), smoothstep(0.62, 1.0, vH) * uFoam);
+        col += uSunCol * pow(max(dot(N, H), 0.0), 220.0) * 1.6 * uSpark;
+        col = mix(col, uFoamCol, smoothstep(0.62, 1.0, vH) * uFoam);
         col = mix(col, uHorizon, smoothstep(uFogNear, uFogFar, d));
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
@@ -113,13 +124,29 @@ export function createWater(o: WaterOptions, size: number, segments: number) {
   return mesh;
 }
 
+// 환경맵에 그려 넣는 하늘·바다 색
+export interface EnvLook {
+  top: number;
+  haze: number;
+  sea: number;
+  deep: number;
+  sun: THREE.Color; // 태양(저녁에는 달)의 밝기. 화면에 보이는 것보다 훨씬 세게 넣는다
+  cloud: THREE.Color;
+  sunDir: THREE.Vector3;
+}
+
+export const DAY_ENV: EnvLook = {
+  top: 0x2a7fd6, haze: 0xdff1fb, sea: 0x1aa3b8, deep: 0x06324f,
+  sun: new THREE.Color(60, 54, 42), cloud: new THREE.Color(1.5, 1.5, 1.5), sunDir: SUN_DIR,
+};
+
 // 레이스용 환경맵: 맑은 하늘 + 눈부신 태양 + 뭉게구름 + 바다. 유광 선체에 수평선과 태양이 비쳐 보인다
-export function createOceanEnvironment(renderer: THREE.WebGLRenderer) {
+export function createOceanEnvironment(renderer: THREE.WebGLRenderer, look: EnvLook = DAY_ENV) {
   const scene = new THREE.Scene();
   const dome = new THREE.SphereGeometry(60, 48, 32);
   const pos = dome.attributes.position;
   const col = new Float32Array(pos.count * 3);
-  const top = new THREE.Color(0x2a7fd6), haze = new THREE.Color(0xdff1fb), sea = new THREE.Color(0x1aa3b8), deep = new THREE.Color(0x06324f);
+  const top = new THREE.Color(look.top), haze = new THREE.Color(look.haze), sea = new THREE.Color(look.sea), deep = new THREE.Color(look.deep);
   const c = new THREE.Color();
   for (let i = 0; i < pos.count; i++) {
     const y = pos.getY(i) / 60;
@@ -130,10 +157,10 @@ export function createOceanEnvironment(renderer: THREE.WebGLRenderer) {
   dome.setAttribute("color", new THREE.BufferAttribute(col, 3));
   scene.add(new THREE.Mesh(dome, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
   // 태양은 화면에 보이는 밝기보다 훨씬 세게 넣어야 흐려진 뒤에도 반짝임이 남는다
-  const sun = new THREE.Mesh(new THREE.SphereGeometry(3.2, 16, 12), new THREE.MeshBasicMaterial({ color: new THREE.Color(60, 54, 42) }));
-  sun.position.copy(SUN_DIR).multiplyScalar(50);
+  const sun = new THREE.Mesh(new THREE.SphereGeometry(3.2, 16, 12), new THREE.MeshBasicMaterial({ color: look.sun }));
+  sun.position.copy(look.sunDir).multiplyScalar(50);
   scene.add(sun);
-  const cloud = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 1.5, 1.5) });
+  const cloud = new THREE.MeshBasicMaterial({ color: look.cloud });
   const blob = new THREE.SphereGeometry(1, 12, 8);
   for (let k = 0; k < 14; k++) {
     const a = k * 2.399 + 0.6, h = 0.1 + ((k * 37) % 10) * 0.035;
@@ -155,15 +182,45 @@ export function createOceanEnvironment(renderer: THREE.WebGLRenderer) {
   return env;
 }
 
-export function createSky() {
+// 하늘 색. 띠(band)는 노을·저녁에 수평선 위로 깔리는 빛이고, 낮에는 쓰지 않는다
+export interface SkyLook {
+  top: number;
+  horizon: number;
+  sunDir: THREE.Vector3;
+  sun: THREE.Color; // 태양 빛깔 (선형 값)
+  disc: number; // 태양 원반 밝기
+  halo: number; // 태양 둘레로 번지는 빛
+  cloud: THREE.Color;
+  cloudAmount: number;
+  band: number; // 수평선 위 빛 띠의 색과 세기 (0이면 없음)
+  bandAmount: number;
+  bandHeight: number; // 띠가 가장 짙은 높이 (0 = 수평선, 1 = 머리 위)
+  stars: number; // 별 밝기 (0이면 없음)
+}
+
+export const DAY_SKY: SkyLook = {
+  top: 0x2f86d8, horizon: HORIZON, sunDir: SUN_DIR, sun: linear(1.0, 0.92, 0.75), disc: 3, halo: 0.18,
+  cloud: linear(1, 1, 1), cloudAmount: 0.85, band: 0xffffff, bandAmount: 0, bandHeight: 0.05, stars: 0,
+};
+
+export function createSky(look: SkyLook = DAY_SKY) {
   const material = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
     uniforms: {
       uTime: { value: 0 },
-      uTop: { value: new THREE.Color(0x2f86d8) },
-      uHorizon: { value: new THREE.Color(HORIZON) },
-      uSunDir: { value: SUN_DIR },
+      uTop: { value: new THREE.Color(look.top) },
+      uHorizon: { value: new THREE.Color(look.horizon) },
+      uSunDir: { value: look.sunDir },
+      uSunCol: { value: look.sun },
+      uDisc: { value: look.disc },
+      uHalo: { value: look.halo },
+      uCloudCol: { value: look.cloud },
+      uCloud: { value: look.cloudAmount },
+      uBandCol: { value: new THREE.Color(look.band) },
+      uBand: { value: look.bandAmount },
+      uBandAt: { value: look.bandHeight },
+      uStars: { value: look.stars },
     },
     vertexShader: /* glsl */ `
       varying vec3 vDir;
@@ -173,8 +230,8 @@ export function createSky() {
       }
     `,
     fragmentShader: /* glsl */ `
-      uniform float uTime;
-      uniform vec3 uTop, uHorizon, uSunDir;
+      uniform float uTime, uDisc, uHalo, uCloud, uBand, uBandAt, uStars;
+      uniform vec3 uTop, uHorizon, uSunDir, uSunCol, uCloudCol, uBandCol;
       varying vec3 vDir;
       float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float noise(vec2 p) {
@@ -192,10 +249,24 @@ export function createSky() {
         float up = clamp(dir.y, 0.0, 1.0);
         vec3 col = mix(uHorizon, uTop, pow(up, 0.55));
         float sun = max(dot(dir, normalize(uSunDir)), 0.0);
-        col += vec3(1.0, 0.92, 0.75) * (pow(sun, 600.0) * 3.0 + pow(sun, 14.0) * 0.18);
+        if (uBand > 0.0) {
+          // 수평선 위 uBandAt 높이에서 가장 짙고 위로 갈수록 옅어지는 빛 띠. 해가 있는 쪽이 더 짙다
+          float band = smoothstep(0.0, uBandAt, up) * (1.0 - smoothstep(uBandAt, uBandAt + 0.5, up));
+          col = mix(col, uBandCol, uBand * band * (0.6 + 0.4 * sun));
+        }
+        col += uSunCol * (pow(sun, 600.0) * uDisc + pow(sun, 14.0) * uHalo);
         vec2 uv = dir.xz / (dir.y + 0.18) * 0.7 + uTime * 0.01;
         float c = smoothstep(0.5, 0.82, fbm(uv)) * smoothstep(0.02, 0.22, dir.y);
-        col = mix(col, vec3(1.0), c * 0.85);
+        if (uStars > 0.0) {
+          // 별: 하늘을 칸으로 나눠 몇 칸에만 하나씩. 구름 뒤와 수평선 근처에서는 보이지 않는다
+          vec2 sp = dir.xz / (dir.y + 0.4) * 46.0;
+          vec2 cell = floor(sp);
+          float pick = hash(cell);
+          vec2 at = fract(sp) - 0.5 - (vec2(hash(cell + 7.3), hash(cell + 19.1)) - 0.5) * 0.6;
+          float star = smoothstep(0.11, 0.0, length(at)) * step(0.9, pick) * (0.65 + 0.35 * sin(uTime * 2.2 + pick * 90.0));
+          col += vec3(0.82, 0.9, 1.0) * star * uStars * smoothstep(0.08, 0.45, dir.y) * (1.0 - c);
+        }
+        col = mix(col, uCloudCol, c * uCloud);
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

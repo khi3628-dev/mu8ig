@@ -576,8 +576,9 @@ function tint(g: THREE.BufferGeometry, colorAt: (x: number, y: number, z: number
   return g;
 }
 
-// 코스 경계 부표: 주황 원뿔 몸통에 흰 반사 띠, 물에 잠기는 남색 부력통. 인스턴스 하나가 부표 하나
-export function createBuoys(count: number) {
+// 코스 경계 부표: 주황 원뿔 몸통에 흰 반사 띠, 물에 잠기는 남색 부력통. 인스턴스 하나가 부표 하나.
+// glow > 0이면 (노을·저녁 코스) 칠한 색 그대로 은은하게 빛나서 어두운 바다에서도 경계가 또렷하다
+export function createBuoys(count: number, glow = 0) {
   const orange = new THREE.Color(0xff6a1f), band = new THREE.Color(0xf5f6f8), base = new THREE.Color(NAVY);
   const profile: [number, number, THREE.Color][] = [
     [0, -0.6, base], [0.7, -0.6, base], [0.98, -0.4, base], [1.02, -0.05, base], [0.98, 0.14, base],
@@ -588,7 +589,14 @@ export function createBuoys(count: number) {
   const col = new Float32Array(geo.attributes.position.count * 3);
   for (let i = 0; i < geo.attributes.position.count; i++) profile[i % profile.length][2].toArray(col, i * 3);
   geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
-  return new THREE.InstancedMesh(geo, std(0xffffff, { rough: 0.42, vertexColors: true }), count);
+  if (glow <= 0) return new THREE.InstancedMesh(geo, std(0xffffff, { rough: 0.42, vertexColors: true }), count);
+  // 발광에 꼭짓점 색을 곱한다 (주황 몸통은 주황으로, 흰 띠는 희게, 남색 부력통은 거의 빛나지 않는다)
+  const lit = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.42, vertexColors: true, emissive: 0xffffff, emissiveIntensity: glow });
+  lit.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n\ttotalEmissiveRadiance *= vColor.rgb;");
+  };
+  lit.customProgramCacheKey = () => "buoy-glow";
+  return new THREE.InstancedMesh(geo, lit, count);
 }
 
 // 체크포인트 게이트: 물에 뜬 받침 위에 선 기둥 두 개와 그 사이 현수막. 기둥은 z = ±half에 선다.

@@ -29,3 +29,9 @@ export function steerDir(e: React.PointerEvent<HTMLElement>): -1 | 1 {
   const box = e.currentTarget.getBoundingClientRect();
   return e.clientX < box.left + box.width / 2 ? -1 : 1;
 }
+
+// 한 손 조작: 화면을 누른 자리에서 좌우로 끈 거리(px)를 조향 값(-1..1)으로 바꾼다. span만큼 끌면 끝까지 꺾인다.
+export const DRAG_STEER_PX = 70;
+export function dragSteer(dx: number, span = DRAG_STEER_PX) {
+  return Math.max(-1, Math.min(1, dx / span));
+}
