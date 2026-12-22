@@ -71,6 +71,7 @@ export interface MetaSave {
   racesSinceAd: number;
   totalRaces: number;
   tutorialDone: boolean;
+  reviewAsked: boolean; // 앱 별점 요청을 이미 띄웠는지
   track: TrackId; // 마지막으로 고른 코스
   settings: Settings;
 }
@@ -88,6 +89,7 @@ export function createMeta(): MetaSave {
     racesSinceAd: 0,
     totalRaces: 0,
     tutorialDone: false,
+    reviewAsked: false,
     track: "lagoon",
     settings: { music: 0.8, sfx: 1, controls: "auto", haptics: true },
   };
@@ -128,6 +130,7 @@ export function loadMeta(raw: string | null): MetaSave {
     racesSinceAd: Math.max(0, Number(d.racesSinceAd) || 0),
     totalRaces: Math.max(0, Number(d.totalRaces) || 0),
     tutorialDone: d.tutorialDone === true,
+    reviewAsked: d.reviewAsked === true,
     track: TRACKS.some((t) => t.id === d.track) ? d.track! : base.track,
     settings: {
       music: clamp01(d.settings?.music, base.settings.music),
@@ -262,6 +265,17 @@ export function claimMission(meta: MetaSave, kind: MissionKind): number {
 
 // ── 광고 ─────────────────────────────────────────────
 // 레이스 사이(파라다이스로 돌아갈 때) 전면 광고를 띄울 차례인지
+// 처음 두 판은 상대를 조금 느리게 한다 (처음 하는 사람이 조작을 익히는 동안 꼴찌로 끝나지 않게)
+export function rookieAiScale(races: number) {
+  return races === 0 ? 0.9 : races === 1 ? 0.95 : 1;
+}
+
+// 별점 요청을 띄울 때인지: 기분 좋은 순간(완주 1위)에, 몇 판 해 본 뒤에, 한 번만
+export const REVIEW_AFTER_RACES = 5;
+export function reviewDue(meta: MetaSave, r: RaceResult) {
+  return !meta.reviewAsked && r.finished && r.rank === 1 && meta.totalRaces >= REVIEW_AFTER_RACES;
+}
+
 export function interstitialDue(meta: MetaSave) {
   return !meta.supporter && meta.totalRaces > INTERSTITIAL_GRACE && meta.racesSinceAd >= INTERSTITIAL_EVERY;
 }

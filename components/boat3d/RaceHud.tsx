@@ -31,13 +31,14 @@ export type TouchFlag = "gas" | "brake" | "left" | "right" | "fish" | "gear" | "
 const DRAG_SEEN_PX = 12; // 이만큼 끌면 조향을 해 본 것으로 보고 안내를 치운다
 
 export default function RaceHud({
-  hud, muted, miniRef, oneHand, onToggleMute, onTouch, onSteer, onDrag,
+  hud, muted, miniRef, oneHand, onToggleMute, onPause, onTouch, onSteer, onDrag,
 }: {
   hud: Hud;
   muted: boolean;
   miniRef: RefObject<HTMLCanvasElement | null>;
   oneHand: boolean; // 한 손 조작: 자동 가속 + 화면을 끌어 조향 (터치 기기에서 설정이 auto일 때)
   onToggleMute: () => void;
+  onPause: () => void;
   onTouch: (k: TouchFlag, on: boolean) => void;
   onSteer: (dir: number) => void; // -1 왼쪽, 0 놓음, 1 오른쪽
   onDrag: (steer: number) => void; // 끌어서 조향: -1..1 (손을 떼면 0)
@@ -150,6 +151,9 @@ export default function RaceHud({
 
         {/* 미니맵·소리 (오른쪽 위) */}
         <div className="absolute right-3 top-3 flex origin-top-right items-start gap-1.5 sm:right-4 sm:top-4 pointer-coarse:scale-[0.78]">
+          <button onClick={onPause} aria-label="일시정지" className="yp-iconbtn pointer-events-auto">
+            <Glyph id="pause" />
+          </button>
           <button onClick={onToggleMute} aria-label={muted ? "소리 켜기" : "소리 끄기"} className="yp-iconbtn pointer-events-auto">
             <Glyph id={muted ? "mute" : "sound"} />
           </button>

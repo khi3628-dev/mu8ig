@@ -220,7 +220,7 @@ export default function MetaPanel({
               {meta.supporter ? (
                 <div className="mt-2 text-xs font-bold text-[var(--yp-gold-2)]">{t(L, "supporterThanks")}</div>
               ) : (
-                <div className="mt-2"><Btn size="sm" block onClick={buySupporter} disabled={buying}>{buying ? t(L, "paying") : t(L, "buySupporter")}</Btn></div>
+                <div className="mt-2"><Btn size="sm" block onClick={buySupporter} disabled={buying}>{buying ? t(L, "paying") : `${t(L, "buySupporter")}${platform?.supporterPrice ? ` · ${platform.supporterPrice}` : ""}`}</Btn></div>
               )}
             </div>
           )}

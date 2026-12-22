@@ -12,6 +12,8 @@ export interface YPNative {
   purchase(product: "supporter"): Promise<boolean>;
   restore(): Promise<boolean>; // 예전에 산 서포터 팩이 있으면 true
   haptic(kind: Haptic): void;
+  supporterPrice?: string | null; // 스토어에서 받아 온 가격 (받기 전에는 없음)
+  requestReview?(): void; // 스토어 별점 창
 }
 
 const native = () => (window as unknown as { YPNative?: YPNative }).YPNative;
@@ -25,6 +27,9 @@ export function iosPlatform(base: Platform, withAudioPaused: <T>(run: () => Prom
     rewardedAvailable: n.adsAvailable,
     purchaseAvailable: n.purchaseAvailable,
     restoreAvailable: n.purchaseAvailable,
+    get supporterPrice() {
+      return n.supporterPrice ?? null; // 앱이 켜진 뒤에 도착하므로 읽을 때마다 확인한다
+    },
     async init() {
       await n.init();
       setNativeHaptics((kind) => n.haptic(kind));
@@ -33,5 +38,10 @@ export function iosPlatform(base: Platform, withAudioPaused: <T>(run: () => Prom
     interstitial: () => withAudioPaused(() => n.interstitial()),
     purchase: (product) => n.purchase(product),
     restore: () => n.restore(),
+    requestReview: () => {
+      if (!n.requestReview) return false;
+      n.requestReview();
+      return true;
+    },
   };
 }

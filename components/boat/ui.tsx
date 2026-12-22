@@ -81,7 +81,7 @@ export function useCountUp(target: number, ms = 600) {
 }
 
 // ── 선으로 그린 조작 기호 (그림이 아니라 UI 기호) ──
-type GlyphId = "sound" | "mute" | "close" | "check" | "lock" | "left" | "right" | "up" | "down" | "view" | "gear" | "hook";
+type GlyphId = "pause" | "sound" | "mute" | "close" | "check" | "lock" | "left" | "right" | "up" | "down" | "view" | "gear" | "hook";
 const GLYPHS: Record<GlyphId, ReactNode> = {
   sound: <><path d="M4 9v6h4l5 4V5L8 9H4z" /><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11" /></>,
   mute: <><path d="M4 9v6h4l5 4V5L8 9H4z" /><path d="M17 9l5 6M22 9l-5 6" /></>,
@@ -92,6 +92,7 @@ const GLYPHS: Record<GlyphId, ReactNode> = {
   right: <path d="M9 5l8 7-8 7" />,
   up: <path d="M5 15l7-8 7 8" />,
   down: <path d="M5 9l7 8 7-8" />,
+  pause: <path d="M8 5v14M16 5v14" />,
   view: <><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" /><circle cx="12" cy="12" r="2.8" /></>,
   gear: <><path d="M7 4v16M17 4v16M7 12h10" /><circle cx="7" cy="4" r="1.6" /><circle cx="17" cy="20" r="1.6" /></>,
   hook: <><path d="M12 3v11a4 4 0 1 1-4-4" /><circle cx="12" cy="3" r="1.4" /></>,

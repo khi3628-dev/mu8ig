@@ -53,6 +53,7 @@ export default function RaceView({
   track,
   trophies,
   prizeBonus,
+  aiScale,
   skin,
   onFinish,
 }: RaceScreenProps) {
@@ -71,7 +72,7 @@ export default function RaceView({
   useEffect(() => {
     const canvas = canvasRef.current!;
     const ctx = canvas.getContext("2d")!;
-    const state = createRace(Math.random, stats, perks, ghost, { track, trophies, prizeBonus });
+    const state = createRace(Math.random, stats, perks, ghost, { track, trophies, prizeBonus, aiScale });
     const trails = state.racers.map(() => [] as { x: number; y: number }[]);
     const keys = new Set<string>();
     let fishPressed = false;
@@ -144,7 +145,7 @@ export default function RaceView({
       window.removeEventListener("resize", onResize);
       offInputLost();
     };
-  }, [onFinish, stats, perks, ghost, track, trophies, prizeBonus, look]);
+  }, [onFinish, stats, perks, ghost, track, trophies, prizeBonus, aiScale, look]);
 
   // 터치 버튼: 누르는 동안만 입력이 켜진다
   const hold = (k: TouchKey) => ({

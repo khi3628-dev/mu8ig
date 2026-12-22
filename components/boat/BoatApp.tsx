@@ -19,7 +19,7 @@ import { LeagueBadge, TrackChip, TrackPicker, TrophyResult } from "./League";
 import { Btn, Cr, Icon, Panel, useCountUp } from "./ui";
 import "./game.css";
 import {
-  claimDaily, dailyAvailable, interstitialDue, loadMeta, localDay, markInterstitial, missionDef, recordRace, refreshMissions,
+  claimDaily, dailyAvailable, interstitialDue, loadMeta, localDay, markInterstitial, missionDef, recordRace, refreshMissions, reviewDue, rookieAiScale,
   type ControlMode, type MetaSave, type MissionKind,
 } from "@/lib/boat/meta";
 
@@ -29,7 +29,7 @@ const META_KEY = "yacht-paradise-meta";
 type Screen =
   | { kind: "title" }
   | { kind: "paradise" }
-  | { kind: "race"; stats: PlayerStats; perks: RacePerks; ghost: GhostRun | null; track: TrackId; trophies: number; prizeBonus: number } // 출전 시점 기준으로 고정
+  | { kind: "race"; stats: PlayerStats; perks: RacePerks; ghost: GhostRun | null; track: TrackId; trophies: number; prizeBonus: number; aiScale: number } // 출전 시점 기준으로 고정
   | { kind: "result"; result: RaceResult; missions: MissionKind[] }; // missions: 이번 레이스로 달성한 미션
 
 function readSave(): Save {
@@ -85,10 +85,12 @@ export interface RaceScreenProps {
   track: TrackId;
   trophies: number; // 출전 시점의 트로피 (상대 속도·상금 배수)
   prizeBonus: number; // 오늘의 코스 보너스
+  aiScale: number; // 상대 속도 배수 (처음 두 판은 1보다 작다)
   controls: ControlMode; // 터치 조작 방식
   skin: string; // 내 제트스키·슈트 스킨 (meta.ts SKINS)
   sfx: number; // 효과음 음량 0..1
   onFinish: (r: RaceResult) => void;
+  onQuit?: () => void; // 일시정지 창에서 그만두기 (보상 없이 파라다이스로)
 }
 
 // Race를 바꿔 끼우면 같은 진행 상황으로 다른 레이스 화면(3D 등)을 쓸 수 있다
@@ -139,6 +141,12 @@ export default function BoatApp({ Race = RaceView }: { Race?: ComponentType<Race
     setScreen({ kind: "paradise" });
   };
 
+  const startRace = () =>
+    setScreen({
+      kind: "race", stats: playerStats(save), perks: racePerks(save), ghost: save.bestRuns[track] ?? null,
+      track, trophies: save.trophies, prizeBonus: track === featured ? FEATURED_BONUS : 0, aiScale: rookieAiScale(save.races),
+    });
+
   // 레이스 중에만 "게임 중" (포털 SDK가 이 구간에는 광고를 띄우지 않는다). 탭을 숨기면 중단으로 신고
   useEffect(() => {
     if (screen.kind !== "race" || !platform) return;
@@ -186,7 +194,7 @@ export default function BoatApp({ Race = RaceView }: { Race?: ComponentType<Race
   // 결과 화면 → 파라다이스. 쉬는 시점이라 이때만 전면 광고를 띄운다 (서포터·처음 몇 판 제외).
   // 방금 보상형 광고를 봤으면 광고를 연달아 띄우지 않고, 그 광고를 이번 차례로 친다
   const leavingRef = useRef(false); // 광고 대기 중 연타 방지
-  const leaveResult = async (watchedAd: boolean) => {
+  const leaveResult = async (watchedAd: boolean, again = false) => {
     if (leavingRef.current) return;
     leavingRef.current = true;
     try {
@@ -198,7 +206,12 @@ export default function BoatApp({ Race = RaceView }: { Race?: ComponentType<Race
         });
         if (!watchedAd) await platform.interstitial();
       }
-      goParadise();
+      // 별점 요청은 기분 좋은 순간에 한 번만 (앱에서만 실제로 뜬다)
+      if (screen.kind === "result" && reviewDue(metaRef.current, screen.result) && platform?.requestReview()) {
+        setMeta((prev) => ({ ...structuredClone(prev), reviewAsked: true }));
+      }
+      if (again) startRace();
+      else goParadise();
     } finally {
       leavingRef.current = false;
     }
@@ -218,18 +231,14 @@ export default function BoatApp({ Race = RaceView }: { Race?: ComponentType<Race
 
   return (
     <div className="yp-root relative h-screen w-full select-none overflow-hidden">
-      {screen.kind === "title" && <TitleView save={save} onStart={goParadise} />}
+      {/* 처음 켠 사람은 섬 화면을 거치지 않고 바로 첫 레이스로 */}
+      {screen.kind === "title" && <TitleView save={save} onStart={save.races === 0 ? startRace : goParadise} />}
       {screen.kind === "paradise" && (
         <ParadiseView
           save={save}
           skin={meta.skin}
           onChange={setSave}
-          onRace={() =>
-            setScreen({
-              kind: "race", stats: playerStats(save), perks: racePerks(save), ghost: save.bestRuns[track] ?? null,
-              track, trophies: save.trophies, prizeBonus: track === featured ? FEATURED_BONUS : 0,
-            })
-          }
+          onRace={startRace}
           badge={<LeagueBadge trophies={save.trophies} />}
           course={<TrackChip track={trackById(track)} featured={track === featured} onOpen={() => setPicking(true)} />}
           side={(garage) => <MetaPanel meta={meta} money={save.money} platform={platform} garage={garage} onMeta={setMeta} onMoney={addMoney} />}
@@ -259,6 +268,8 @@ export default function BoatApp({ Race = RaceView }: { Race?: ComponentType<Race
             track={screen.track}
             trophies={screen.trophies}
             prizeBonus={screen.prizeBonus}
+            aiScale={screen.aiScale}
+            onQuit={goParadise}
             controls={meta.settings.controls}
             skin={meta.skin}
             sfx={meta.settings.sfx}
@@ -274,6 +285,7 @@ export default function BoatApp({ Race = RaceView }: { Race?: ComponentType<Race
           platform={platform}
           onDouble={() => addMoney(screen.result.prize + screen.result.fishCoins)}
           onBack={leaveResult}
+          onAgain={save.races >= 2 ? (watchedAd) => leaveResult(watchedAd, true) : undefined}
         />
       )}
       {notice && (
@@ -374,12 +386,14 @@ function ResultView({
   platform,
   onDouble,
   onBack,
+  onAgain,
 }: {
   result: RaceResult;
   missions: MissionKind[];
   platform: Platform | null;
   onDouble: () => void;
   onBack: (watchedAd: boolean) => void | Promise<void>;
+  onAgain?: (watchedAd: boolean) => void | Promise<void>; // 섬을 거치지 않고 바로 다시 출전
 }) {
   const L = getLocale();
   const [doubled, setDoubled] = useState(false);
@@ -488,7 +502,8 @@ function ResultView({
               </Btn>
             )}
             {adMissed && !doubled && <div className="yp-dim text-center text-xs">{t(L, "adNoReward")}</div>}
-            <Btn block variant={canDouble ? "white" : "gold"} glow={!canDouble} onClick={() => onBack(doubled)}>{t(L, "continueToParadise")}</Btn>
+            {onAgain && <Btn block variant={canDouble ? "white" : "gold"} glow={!canDouble} onClick={() => onAgain(doubled)}>{t(L, "raceAgain")}</Btn>}
+            <Btn block variant={canDouble || onAgain ? "white" : "gold"} glow={!canDouble && !onAgain} onClick={() => onBack(doubled)}>{t(L, "continueToParadise")}</Btn>
           </div>
         </div>
       </div>

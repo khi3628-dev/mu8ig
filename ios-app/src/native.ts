@@ -3,12 +3,14 @@
 // scripts/build-ios.mjs가 이 파일을 ios-app/www/native.js로 묶고, index.html이 게임보다 먼저 불러온다.
 //
 // 플러그인 호출 이름·동작은 설치된 패키지의 d.ts·README·iOS 소스에서 확인했다 (2026-12-22):
-//   @capacitor-community/admob 9.1.2, @capgo/native-purchases 9.0.1, @capacitor/haptics 9.0.0, @capacitor/app 9.0.3
+//   @capacitor-community/admob 9.1.2, @capgo/native-purchases 9.0.1, @capacitor/haptics 9.0.0, @capacitor/app 9.0.3,
+//   @capacitor-community/in-app-review 9.0.0
 // 실제 광고·결제·진동은 실기기에서만 확인할 수 있다 (docs/IOS.md).
 import { Capacitor } from "@capacitor/core";
 import { App } from "@capacitor/app";
 import { Haptics, ImpactStyle, NotificationType } from "@capacitor/haptics";
 import { AdMob, AdmobConsentStatus, InterstitialAdPluginEvents, RewardAdPluginEvents } from "@capacitor-community/admob";
+import { InAppReview } from "@capacitor-community/in-app-review";
 import { NativePurchases, PURCHASE_TYPE } from "@capgo/native-purchases";
 import raw from "../app.config.json";
 
@@ -23,6 +25,8 @@ interface YPNative {
   purchase(product: "supporter"): Promise<boolean>;
   restore(): Promise<boolean>; // 예전에 산 서포터 팩이 있으면 true
   haptic(kind: Haptic): void;
+  supporterPrice?: string | null; // 스토어에서 받아 온 가격 (받기 전에는 null)
+  requestReview?(): void; // 스토어 별점 창 (언제 실제로 띄울지는 iOS가 정한다)
 }
 
 declare global {
@@ -48,6 +52,7 @@ const rewardedOn = adsOn && cfg.rewardedAdUnitId !== "";
 const interstitialOn = adsOn && cfg.interstitialAdUnitId !== "";
 const purchaseOn = has("NativePurchases") && cfg.supporterProductId !== "";
 const hapticsOn = has("Haptics");
+const reviewOn = has("InAppReview");
 
 const AD_WAIT_MS = 15_000; // 광고를 불러오거나 띄우는 데 이보다 오래 걸리면 포기한다
 const AD_MAX_MS = 180_000; // 광고가 뜬 뒤 닫힘 신호가 끝내 오지 않을 때의 마지막 안전장치
@@ -272,6 +277,16 @@ async function purchase(product: "supporter"): Promise<boolean> {
   }
 }
 
+// 구매 버튼에 보여 줄 가격. 스토어가 그 나라 통화로 만들어 준 문자열을 그대로 쓴다
+async function loadPrice() {
+  try {
+    const { product } = await NativePurchases.getProduct({ productIdentifier: cfg.supporterProductId, productType: PURCHASE_TYPE.INAPP });
+    if (window.YPNative && product.priceString) window.YPNative.supporterPrice = product.priceString;
+  } catch {
+    // 상품을 못 찾았거나 오프라인 → 가격 없이 버튼만 보인다
+  }
+}
+
 async function restore(): Promise<boolean> {
   if (!purchaseOn) return false;
   try {
@@ -312,6 +327,7 @@ async function init(): Promise<void> {
   started = true;
   // 광고 준비는 기다리지 않는다. 게임 쪽 init에는 8초 제한이 있어서(platform.ts), 동의 창을 읽는 동안 넘기면 광고·결제가 통째로 꺼진다
   if (adsOn) void startAds();
+  if (purchaseOn) void loadPrice();
   // 앱이 다시 앞으로 올 때: 그사이 만료됐거나 못 받은 광고를 다시 받는다.
   // (화면이 가려질 때의 게임 쪽 처리 — 입력 놓기 등 — 는 게임이 visibilitychange로 한다. 여기서는 게임을 멈추거나 소리를 다룰 수 없다)
   if (adsOn && has("App")) {
@@ -331,4 +347,6 @@ window.YPNative = {
   purchase,
   restore,
   haptic,
+  supporterPrice: null,
+  ...(reviewOn ? { requestReview: () => void InAppReview.requestReview().catch(() => {}) } : {}),
 };

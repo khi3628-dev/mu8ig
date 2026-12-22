@@ -19,6 +19,7 @@ export interface Platform {
   rewardedAvailable: boolean; // 보상형 광고 버튼을 보여 줄지
   purchaseAvailable: boolean; // 서포터 팩 구매 버튼을 보여 줄지
   restoreAvailable: boolean; // 구매 복원 버튼을 보여 줄지 (앱스토어 심사 필수 항목)
+  supporterPrice: string | null; // 스토어가 알려 준 서포터 팩 가격 (예: "₩4,400"). 모르면 null
   init(): Promise<void>;
   gameplayStart(): void;
   gameplayStop(): void;
@@ -28,6 +29,8 @@ export interface Platform {
   purchase(product: "supporter"): Promise<boolean>;
   // 예전에 산 서포터 팩이 있으면 true
   restore(): Promise<boolean>;
+  // 스토어 별점 창을 요청한다. 요청했으면 true (앱이 아니면 false)
+  requestReview(): boolean;
 }
 
 // 광고가 도는 동안 게임 소리를 끈다 (포털 정책). BoatApp이 등록한다
@@ -92,6 +95,7 @@ const none: Platform = {
   rewardedAvailable: false,
   purchaseAvailable: false,
   restoreAvailable: false,
+  supporterPrice: null,
   init: async () => {},
   gameplayStart() {},
   gameplayStop() {},
@@ -99,6 +103,7 @@ const none: Platform = {
   interstitial: async () => {},
   purchase: async () => false,
   restore: async () => false,
+  requestReview: () => false,
 };
 
 const dev: Platform = {

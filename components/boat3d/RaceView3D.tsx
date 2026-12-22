@@ -17,7 +17,8 @@ import { music } from "@/components/boat/music";
 import { keyName, onInputLost } from "@/components/boat/input";
 import { haptic, type Haptic } from "@/components/boat/haptics";
 import { skinById } from "@/lib/boat/meta";
-import { getLocale, racerName } from "@/lib/boat/i18n";
+import { getLocale, racerName, t } from "@/lib/boat/i18n";
+import { Btn } from "@/components/boat/ui";
 import { trackById } from "@/lib/boat/tracks";
 import { createFrameGuard, stepFrameGuard } from "@/lib/boat3d/perf";
 import { raceTheme } from "@/lib/boat3d/theme";
@@ -400,12 +401,12 @@ function mulberry(seed: number) {
   };
 }
 
-export default function RaceView3D({ stats, perks, ghost, track, trophies, prizeBonus, controls, skin, sfx, onFinish }: RaceScreenProps) {
+export default function RaceView3D({ stats, perks, ghost, track, trophies, prizeBonus, aiScale, controls, skin, sfx, onFinish, onQuit }: RaceScreenProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const miniRef = useRef<HTMLCanvasElement>(null);
   // steer: 한 손 조작에서 화면을 끈 만큼의 조향 값 (-1..1)
   const touchRef = useRef({ gas: false, brake: false, left: false, right: false, fish: false, gear: false, view: false, steer: 0 });
-  const [hud, setHud] = useState<Hud>(() => toHud(createRace(Math.random, stats, perks, ghost, { track, trophies, prizeBonus }), false));
+  const [hud, setHud] = useState<Hud>(() => toHud(createRace(Math.random, stats, perks, ghost, { track, trophies, prizeBonus, aiScale }), false));
   // 터치 기기에서 조작 설정이 auto면 한 손 조작: 출발하면 알아서 가속하고, 화면을 좌우로 끌어 방향을 잡는다
   const [coarse] = useState(() => typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches);
   const oneHand = coarse && controls === "auto";
@@ -413,6 +414,10 @@ export default function RaceView3D({ stats, perks, ghost, track, trophies, prize
   // 마지막 랩이면 더 급한 곡으로
   useEffect(() => music.play(hud.lap === LAPS ? "race-final" : "race"), [hud.lap]);
   const [muted, setMuted] = useState(readMuted);
+  // 일시정지: 버튼·Esc·P, 그리고 화면이 가려졌을 때. 실제 처리는 레이스 루프 쪽(pauseApi)이 한다
+  const [paused, setPaused] = useState(false);
+  const pausedRef = useRef(false);
+  const pauseApi = useRef<(p: boolean) => void>(() => {});
   const audioRef = useRef<RaceAudio | null>(null);
   const toggleMute = () =>
     setMuted((m) => {
@@ -482,7 +487,7 @@ export default function RaceView3D({ stats, perks, ghost, track, trophies, prize
     }
     scene.add(sun, sun.target);
 
-    const state = createRace(Math.random, stats, perks, ghost, { track, trophies, prizeBonus });
+    const state = createRace(Math.random, stats, perks, ghost, { track, trophies, prizeBonus, aiScale });
     const rand = mulberry(7);
     const waveAt = (x: number, z: number, t: number) => waveHeight(x, z, t, 1, 0.35);
 
@@ -700,6 +705,7 @@ export default function RaceView3D({ stats, perks, ghost, track, trophies, prize
         audio?.play({ type: "gear" });
       }
       if (k === "m" && !e.repeat) toggleMute();
+      if ((k === "escape" || k === "p") && !e.repeat) applyPause(!pausedRef.current);
       if (k === " " || k.startsWith("arrow")) e.preventDefault();
       keys.add(k);
     };
@@ -708,6 +714,23 @@ export default function RaceView3D({ stats, perks, ghost, track, trophies, prize
       keys.clear();
       Object.assign(touchRef.current, { gas: false, brake: false, left: false, right: false, steer: 0 });
     });
+    // 멈춘 동안에는 규칙·화면·엔진 소리·음악이 모두 선다. 끝난 레이스는 멈추지 않는다
+    const applyPause = (p: boolean) => {
+      if (state.done || pausedRef.current === p) return;
+      pausedRef.current = p;
+      setPaused(p);
+      audio?.setMuted(p || readMuted());
+      music.setPaused(p);
+      if (p) {
+        keys.clear();
+        Object.assign(touchRef.current, { gas: false, brake: false, left: false, right: false, steer: 0 });
+      }
+    };
+    pauseApi.current = applyPause;
+    const onHidden = () => {
+      if (document.hidden) applyPause(true);
+    };
+    document.addEventListener("visibilitychange", onHidden);
     const onResize = () => {
       const w = canvas.clientWidth, h = canvas.clientHeight;
       if (!w || !h) return;
@@ -734,6 +757,11 @@ export default function RaceView3D({ stats, perks, ghost, track, trophies, prize
     const fit = fitCourse(state.course, mini.canvas.width, mini.canvas.height, MINIMAP_PAD, TRACK_HALF);
 
     const loop = (now: number) => {
+      if (pausedRef.current) {
+        last = now; // 멈춘 동안의 시간은 흐르지 않은 것으로 친다
+        raf = requestAnimationFrame(loop);
+        return;
+      }
       // 프레임 지키기: 느린 프레임이 이어지면 해상도를 한 단계 낮춘다
       const ratio = stepFrameGuard(frameGuard, now - last, pixelRatio);
       if (ratio !== pixelRatio) {
@@ -1040,6 +1068,9 @@ export default function RaceView3D({ stats, perks, ghost, track, trophies, prize
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("resize", onResize);
+      document.removeEventListener("visibilitychange", onHidden);
+      pausedRef.current = false;
+      music.setPaused(false); // 멈춘 채로 그만두고 나가도 다음 화면 음악이 들리게
       offInputLost();
       // 장면에 올린 형상·재질·텍스처를 모두 버린다 (공유 재질은 다음 화면에서 다시 올라간다)
       scene.traverse((o) => {
@@ -1056,7 +1087,7 @@ export default function RaceView3D({ stats, perks, ghost, track, trophies, prize
       disposeSharedMaterials();
       renderer.dispose();
     };
-  }, [onFinish, stats, perks, ghost, track, trophies, prizeBonus, skin, sfx, coarse, oneHand]);
+  }, [onFinish, stats, perks, ghost, track, trophies, prizeBonus, aiScale, skin, sfx, coarse, oneHand]);
 
   const setTouch = (k: TouchFlag, on: boolean) => {
     touchRef.current[k] = on;
@@ -1072,7 +1103,18 @@ export default function RaceView3D({ stats, perks, ghost, track, trophies, prize
   return (
     <div className="relative h-full w-full touch-none select-none text-white">
       <canvas ref={canvasRef} className="h-full w-full" />
-      <RaceHud hud={hud} muted={muted} miniRef={miniRef} oneHand={oneHand} onToggleMute={toggleMute} onTouch={setTouch} onSteer={setSteer} onDrag={setDrag} />
+      <RaceHud hud={hud} muted={muted} miniRef={miniRef} oneHand={oneHand} onToggleMute={toggleMute} onPause={() => pauseApi.current(true)} onTouch={setTouch} onSteer={setSteer} onDrag={setDrag} />
+      {paused && (
+        <div className="yp-scrim pointer-events-auto absolute inset-0 z-40 flex items-center justify-center p-4" role="dialog" aria-label={t(getLocale(), "paused")}>
+          <div className="yp-panel yp-panel--solid yp-pop w-full max-w-xs p-5 text-center">
+            <div className="yp-display text-2xl">{t(getLocale(), "paused")}</div>
+            <div className="mt-4 grid gap-2">
+              <Btn block glow onClick={() => pauseApi.current(false)}>{t(getLocale(), "resume")}</Btn>
+              {onQuit && <Btn block variant="ghost" size="sm" onClick={onQuit}>{t(getLocale(), "quitRace")}</Btn>}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

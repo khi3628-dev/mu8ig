@@ -106,6 +106,7 @@ export interface RaceOptions {
   track?: TrackId; // 달릴 코스 (기본 라군 서킷)
   trophies?: number; // 출전 시점의 트로피. 상대 속도와 상금 배수를 정한다
   prizeBonus?: number; // 오늘의 코스 등 추가 상금 비율
+  aiScale?: number; // 상대 최고 속도 배수 (처음 몇 판을 쉽게 할 때 1보다 작게)
 }
 
 export interface RaceState {
@@ -179,7 +180,7 @@ export function createRace(
   const back = { x: -Math.cos(heading), y: -Math.sin(heading) };
   const side = { x: -Math.sin(heading), y: Math.cos(heading) };
   const faster = aiSpeedBonus(trophies);
-  const profiles = [{ name: "나", color: "#ffffff", topSpeed: stats.topSpeed }, ...AI_PROFILES.map((p) => ({ ...p, topSpeed: p.topSpeed + faster }))];
+  const profiles = [{ name: "나", color: "#ffffff", topSpeed: stats.topSpeed }, ...AI_PROFILES.map((p) => ({ ...p, topSpeed: (p.topSpeed + faster) * (opts.aiScale ?? 1) }))];
   const racers: Racer[] = profiles.map((p, i) => {
     const row = Math.floor(i / 2);
     const col = i % 2 === 0 ? -1 : 1;

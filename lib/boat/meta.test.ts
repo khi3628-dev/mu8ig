@@ -5,6 +5,7 @@ import {
   DAILY_REWARDS, INTERSTITIAL_EVERY, INTERSTITIAL_GRACE, MISSIONS_PER_DAY, MISSION_POOL, SKINS,
   buySkin, canUse, claimDaily, claimMission, createMeta, dailyAvailable, equipSkin, grantSupporter, interstitialDue,
   loadMeta, markInterstitial, missionDef, missionsFor, nextDailyReward, recordRace, refreshMissions,
+  REVIEW_AFTER_RACES, reviewDue, rookieAiScale,
 } from "./meta";
 
 const result = (over: Partial<RaceResult> = {}): RaceResult => ({
@@ -160,5 +161,27 @@ describe("저장 불러오기", () => {
     claimDaily(m, "2026-11-06");
     refreshMissions(m, "2026-11-06");
     expect(loadMeta(JSON.stringify(m))).toEqual(m);
+  });
+});
+
+describe("처음 하는 사람·별점 요청", () => {
+  it("처음 두 판만 상대가 느리다", () => {
+    expect(rookieAiScale(0)).toBeLessThan(rookieAiScale(1));
+    expect(rookieAiScale(1)).toBeLessThan(1);
+    expect(rookieAiScale(2)).toBe(1);
+    expect(rookieAiScale(80)).toBe(1);
+  });
+
+  it("별점 요청은 몇 판 해 본 뒤 1위로 완주했을 때, 한 번만", () => {
+    const m = createMeta();
+    const win = result({ rank: 1 });
+    expect(reviewDue(m, win)).toBe(false); // 아직 몇 판 안 했다
+    m.totalRaces = REVIEW_AFTER_RACES;
+    expect(reviewDue(m, win)).toBe(true);
+    expect(reviewDue(m, result({ rank: 2 }))).toBe(false);
+    expect(reviewDue(m, result({ rank: 1, finished: false }))).toBe(false);
+    m.reviewAsked = true;
+    expect(reviewDue(m, win)).toBe(false);
+    expect(loadMeta(JSON.stringify(m)).reviewAsked).toBe(true);
   });
 });

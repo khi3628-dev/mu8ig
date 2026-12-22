@@ -122,6 +122,13 @@ describe("리그", () => {
     expect(rHigh.trophiesBefore).toBe(1000);
   });
 
+  it("상대 속도 배수는 AI에게만 걸린다", () => {
+    const base = createRace(() => 0.5);
+    const easy = createRace(() => 0.5, BASE_STATS, undefined, null, { aiScale: 0.9 });
+    expect(easy.racers[0].topSpeed).toBe(base.racers[0].topSpeed);
+    for (let i = 1; i < base.racers.length; i++) expect(easy.racers[i].topSpeed).toBeCloseTo(base.racers[i].topSpeed * 0.9, 5);
+  });
+
   it("업그레이드를 끝까지 하면 최고 리그의 선두 AI보다 빠르다", async () => {
     const { UPGRADES, createSave, playerStats } = await import("./paradise");
     const s = createSave();
