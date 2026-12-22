@@ -44,6 +44,19 @@ class Music {
   private paused = false; // 광고 중
   private volume = 0.8; // 설정의 음악 음량 0..1
   private waiting = false;
+  private hidden = false; // 탭·앱이 뒤로 감
+
+  constructor() {
+    if (typeof document === "undefined") return;
+    // 화면이 가려지면 음악을 멈추고, 돌아오면 이어서 튼다 (아이폰은 앱이 뒤로 가면 재생을 끊고 스스로 다시 틀지 않는다)
+    document.addEventListener("visibilitychange", () => {
+      this.hidden = document.hidden;
+      const cur = this.current;
+      if (!cur) return;
+      if (this.hidden) cur.el.pause();
+      else if (!cur.el.ended) this.start();
+    });
+  }
 
   play(track: Track | null) {
     if (typeof window === "undefined" || this.current?.track === track) return;
@@ -79,7 +92,7 @@ class Music {
   }
 
   private target() {
-    return this.muted || this.paused || !this.current ? 0 : VOLUME[this.current.track] * this.volume;
+    return this.muted || this.paused || this.hidden || !this.current ? 0 : VOLUME[this.current.track] * this.volume;
   }
 
   private start() {

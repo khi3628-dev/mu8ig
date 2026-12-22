@@ -1,0 +1,20 @@
+{
+  "appId": "com.example.yachtparadise",
+  "appName": "Yacht Paradise Racing",
+  "webDir": "www",
+  "backgroundColor": "#040814",
+  "zoomEnabled": false,
+  "ios": {
+    "backgroundColor": "#040814",
+    "contentInset": "never",
+    "scrollEnabled": false,
+    "allowsLinkPreview": false,
+    "preferredContentMode": "mobile"
+  },
+  "plugins": {
+    "SystemBars": {
+      "hidden": true,
+      "style": "DARK"
+    }
+  }
+}

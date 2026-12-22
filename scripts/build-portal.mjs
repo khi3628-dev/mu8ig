@@ -4,6 +4,7 @@
 //   node scripts/build-portal.mjs crazygames   → dist-portal/crazygames/index.html + yacht-paradise-crazygames.zip
 //   node scripts/build-portal.mjs poki
 //   node scripts/build-portal.mjs none         → 광고 없는 판 (자체 배포·시연용)
+//   node scripts/build-portal.mjs ios          → ios-app/www/index.html (아이폰 앱용. 직접 부르지 말고 scripts/build-ios.mjs를 쓴다)
 //
 // 결과 zip을 포털 개발자 포털에 그대로 올리면 된다 (docs/LAUNCH.md).
 import * as esbuild from "esbuild";
@@ -15,12 +16,14 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const platform = process.argv[2] ?? "crazygames";
-if (!["crazygames", "poki", "none"].includes(platform)) {
-  console.error("platform must be crazygames | poki | none");
+if (!["crazygames", "poki", "none", "ios"].includes(platform)) {
+  console.error("platform must be crazygames | poki | none | ios");
   process.exit(1);
 }
+// ios: 앱 안에서는 "/boat/..." 주소가 그대로 열리므로 이미지·음악·글꼴을 data URI로 넣지 않는다 (파일 복사는 build-ios.mjs가 한다)
+const ios = platform === "ios";
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const out = path.join(repo, "dist-portal", platform);
+const out = ios ? path.join(repo, "ios-app", "www") : path.join(repo, "dist-portal", platform);
 fs.mkdirSync(out, { recursive: true });
 
 const dataUri = (file, mime) => `data:${mime};base64,${fs.readFileSync(file).toString("base64")}`;
@@ -68,7 +71,7 @@ const js = await esbuild.build({
   write: false,
   format: "iife",
   jsx: "automatic",
-  plugins: [inlineArt, inlineMusic],
+  plugins: ios ? [] : [inlineArt, inlineMusic],
   loader: { ".css": "empty" }, // game.css는 아래에서 글꼴을 넣어 따로 붙인다
   alias: { "@": repo },
   target: "es2020",
@@ -86,8 +89,8 @@ const css = await postcss([tailwind({ base: repo, optimize: { minify: true } })]
 // 게임 디자인 CSS: 글꼴(woff2)을 data URI로 넣는다
 const gameCss = fs
   .readFileSync(`${repo}/components/boat/game.css`, "utf8")
-  .replace(/url\("\/boat\/fonts\/([a-z0-9-]+\.woff2)"\)/g, (_, f) => `url("${dataUri(`${repo}/public/boat/fonts/${f}`, "font/woff2")}")`);
-if (gameCss.includes('url("/boat/')) throw new Error("game.css에 묶이지 않은 파일 경로가 남음 — 이 스크립트를 같이 고칠 것");
+  .replace(/url\("\/boat\/fonts\/([a-z0-9-]+\.woff2)"\)/g, (m, f) => (ios ? m : `url("${dataUri(`${repo}/public/boat/fonts/${f}`, "font/woff2")}")`));
+if (!ios && gameCss.includes('url("/boat/')) throw new Error("game.css에 묶이지 않은 파일 경로가 남음 — 이 스크립트를 같이 고칠 것");
 const gameCssMin = (await esbuild.transform(gameCss, { loader: "css", minify: true })).code;
 
 const html = `<!doctype html>
@@ -113,6 +116,10 @@ body { background: #040814; color: #fff; font-family: system-ui, -apple-system, 
 `;
 fs.writeFileSync(path.join(out, "index.html"), html);
 fs.rmSync(path.join(out, "entry.tsx"));
+if (ios) {
+  console.log(`ios: index.html ${(html.length / 1e6).toFixed(2)}MB → ${out}`);
+  process.exit(0);
+}
 
 const zip = path.join(repo, "dist-portal", `yacht-paradise-${platform}.zip`);
 fs.rmSync(zip, { force: true });

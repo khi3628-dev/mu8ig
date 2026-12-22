@@ -1,0 +1,2 @@
+/* Shown in the App Tracking Transparency prompt, right before the first ad. */
+"NSUserTrackingUsageDescription" = "Your device's advertising identifier is used to show ads that are more relevant to you. The game works the same if you decline.";
