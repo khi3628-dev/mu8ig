@@ -36,7 +36,7 @@
 | 준비물 | 조건 |
 |---|---|
 | Mac + Xcode | 최신 버전 권장. `@capacitor/ios` 9.2.0이 Swift 도구 6.0을 요구하므로 Xcode 16보다 낮으면 열리지 않는다. `@capgo/native-purchases` 안내문은 "Capacitor 9에는 Xcode 27이 필요하다"고 적고 있다 — 공식 문서로 확인하지 못했다(**확인 필요**). 빌드가 안 되면 먼저 Xcode를 올린다 |
-| Node.js | **24 이상** (`@capacitor/cli` 9.2.0의 조건). `node -v`로 확인 |
+| Node.js | **24 이상** (`@capacitor/cli` 9.2.0의 조건). `node -v`로 확인. 22처럼 낮으면 Node를 올리거나, `npx cap …` 대신 `npx -y node@24 node_modules/@capacitor/cli/bin/capacitor …`로 실행한다(뒤쪽 방법은 Linux에서 `sync ios`가 되는 것만 확인) |
 | Apple Developer Program | 실기기 실행·TestFlight·제출에 필요 |
 | 아이폰 | iOS 16 이상 (앱의 최소 버전) |
 
@@ -213,7 +213,7 @@ Capacitor 8 계열(`@capacitor/core`·`ios`·`cli` 8.7.1, `@capacitor-community/
 - Xcode에서 프로젝트가 빌드되는지 (필요한 Xcode 버전 포함)
 - 손으로 고친 `project.pbxproj` — **일부 확인함(2026-12-22, Xcode 27.3)**: `plutil -lint` 통과, `xcodebuild`가 프로젝트를 읽고
   패키지 의존성 해석 단계까지 갔다. 그 뒤(패키지 내려받기·컴파일)는 확인하지 못했다 — 그 Mac의 보안 설정이 네트워크와 Xcode 작업 폴더 쓰기를 막았다.
-  터미널에서 5장의 명령을 직접 실행하면 나머지가 확인된다.
+  터미널에서 3장의 명령을 직접 실행하면 나머지가 확인된다.
 - 실기기에서: 시작 화면 → 게임 화면 전환, 노치·홈 표시줄 여백, 가로·세로 회전, 음악 재생과 음량
 - 시험용 광고: 보상형을 끝까지 봤을 때 보상, 중간에 닫았을 때 무보상, 전면 광고 뒤 게임 재개, 광고 중 음악 멈춤
 - 추적 허용 창이 첫 광고 직전에 한 번만 뜨는지, 한국어 문구가 나오는지
