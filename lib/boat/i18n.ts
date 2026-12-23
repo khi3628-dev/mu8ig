@@ -82,6 +82,7 @@ const T = {
   rankSuffix: ["위", ""],
   keysDesktop3P: ["가속", "gas"],
   catchNow: ["SPACE · 낚아채기", "SPACE · CATCH!"],
+  catchTouch: ["낚아채기!", "CATCH!"],
   hudGas: ["가속", "GAS"],
   hudBrake: ["감속", "BRAKE"],
   hudBrakeFP: ["브레이크", "BRAKE"],

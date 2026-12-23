@@ -210,10 +210,13 @@ Capacitor 8 계열(`@capacitor/core`·`ios`·`cli` 8.7.1, `@capacitor-community/
 
 ## 11. 확인 필요 목록
 
-- Xcode에서 프로젝트가 빌드되는지 (필요한 Xcode 버전 포함)
-- 손으로 고친 `project.pbxproj` — **일부 확인함(2026-12-22, Xcode 27.3)**: `plutil -lint` 통과, `xcodebuild`가 프로젝트를 읽고
-  패키지 의존성 해석 단계까지 갔다. 그 뒤(패키지 내려받기·컴파일)는 확인하지 못했다 — 그 Mac의 보안 설정이 네트워크와 Xcode 작업 폴더 쓰기를 막았다.
-  터미널에서 3장의 명령을 직접 실행하면 나머지가 확인된다.
+- ~~Xcode에서 프로젝트가 빌드되는지~~ — **확인함(2026-12-23)**: GitHub Actions의 `xcode-27` 러너(Xcode 27.2, Node 24)에서
+  3장의 순서 그대로(`npm ci` → `build-ios.mjs` → `cap sync ios`) 돌린 뒤 시뮬레이터용(Debug)·기기용(Release) 빌드가 서명 없이 모두 성공했다. 앱 크기 13MB.
+  워크플로는 `.github/workflows/ios-build.yml` — `ios-app/`이나 빌드 스크립트가 바뀐 푸시마다 다시 확인한다.
+  서명·아카이브·TestFlight 업로드는 Apple 계정이 있어야 해서 확인하지 못했다.
+- 손으로 고친 `project.pbxproj` — 위 빌드로 확인됨. 사용자 Mac의 Xcode 27.3에서도 `plutil -lint` 통과, 프로젝트 읽기까지 확인.
+- 앱 아이콘과 시작 화면은 **임시**다: 아이콘은 타이틀 그림에서 라이더를 잘라 키운 것(원본 600px → 1024px이라 조금 흐리다), 시작 화면은 남색 바탕에 로고.
+  GPT로 뽑은 아이콘 그림이 오면 `ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png`(1024×1024, 투명 없음)를 바꾼다.
 - 실기기에서: 시작 화면 → 게임 화면 전환, 노치·홈 표시줄 여백, 가로·세로 회전, 음악 재생과 음량
 - 시험용 광고: 보상형을 끝까지 봤을 때 보상, 중간에 닫았을 때 무보상, 전면 광고 뒤 게임 재개, 광고 중 음악 멈춤
 - 추적 허용 창이 첫 광고 직전에 한 번만 뜨는지, 한국어 문구가 나오는지

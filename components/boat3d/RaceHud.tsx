@@ -192,7 +192,8 @@ export default function RaceHud({
           <div className="pointer-events-none absolute bottom-28 left-1/2 -translate-x-1/2 pointer-coarse:bottom-44">
             <div className="yp-hud-call yp-pulse flex items-center gap-2">
               <Glyph id="hook" size={22} />
-              <span className="yp-num whitespace-nowrap text-xl leading-none">{t(L, "catchNow")}</span>
+              <span className="yp-num whitespace-nowrap text-xl leading-none pointer-coarse:hidden">{t(L, "catchNow")}</span>
+              <span className="yp-num hidden whitespace-nowrap text-xl leading-none pointer-coarse:inline">{t(L, "catchTouch")}</span>
             </div>
           </div>
         )}
