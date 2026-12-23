@@ -2,16 +2,21 @@
 //
 //   준비: node scripts/build-portal.mjs none        (dist-portal/none/index.html)
 //         Playwright와 Chromium이 있어야 한다       (npm i -g playwright && npx playwright install chromium)
-//   실행: node scripts/store-screenshots.cjs [iphone|ipad]
+//   실행: node scripts/store-screenshots.mjs [iphone|ipad]
 //   결과: dist-store/<기기>/<언어>/01.jpg … 05.jpg  (raw/ 아래에는 문구 없는 원본 화면)
 //
 // 크기: iphone = 1320×2868 (6.9형), ipad = 2064×2752 (13형). App Store Connect가 받는 크기는 바뀔 수 있으니 올리기 전에 확인할 것.
 // 게임 화면이 바뀌면(새 그림·새 코스 등) 다시 돌리면 된다.
-const { chromium } = require("playwright");
-const fs = require("fs");
-const path = require("path");
+import fs from "node:fs";
+import path from "node:path";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 
-const ROOT = path.resolve(__dirname, "..");
+// Playwright는 저장소 의존성이 아니라 전역 설치를 쓴다 (import는 전역 모듈을 못 찾아서 require로 부른다)
+const require = createRequire(import.meta.url);
+const { chromium } = require("playwright");
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const GAME = "file://" + path.join(ROOT, "dist-portal/none/index.html");
 const FONTS = "file://" + path.join(ROOT, "public/boat/fonts");
 const DEVICES = {
