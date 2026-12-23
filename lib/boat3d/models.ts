@@ -47,7 +47,7 @@ interface PaintOpts {
 
 // 유광 도장: 색 위에 투명 코팅을 한 겹 올려 하늘과 태양이 선명하게 비친다
 const paintCache = new Map<string, THREE.MeshPhysicalMaterial>();
-function paint(color: number, o: PaintOpts = {}) {
+export function paint(color: number, o: PaintOpts = {}) {
   const key = `${color}|${o.metal ?? 0}|${o.rough ?? 0.38}|${o.opacity ?? 1}|${o.side ?? 0}`;
   let m = paintCache.get(key);
   if (!m) {
@@ -67,7 +67,7 @@ function paint(color: number, o: PaintOpts = {}) {
 }
 
 const glowCache = new Map<number, THREE.MeshBasicMaterial>();
-function glow(color: number) {
+export function glow(color: number) {
   let m = glowCache.get(color);
   if (!m) glowCache.set(color, (m = new THREE.MeshBasicMaterial({ color })));
   return m;
@@ -90,7 +90,7 @@ const UP = new THREE.Vector3(0, 1, 0);
 // ---------------------------------------------------------------- 형상 도구
 
 // 같은 재질의 조각들을 메시 하나로 합친다 (드로우콜을 줄이려고)
-class Parts {
+export class Parts {
   private byMat = new Map<THREE.Material, THREE.BufferGeometry[]>();
 
   add(m: THREE.Material, ...geos: THREE.BufferGeometry[]) {
@@ -112,13 +112,13 @@ class Parts {
 }
 
 // 도형을 제자리에 옮겨 놓는다 (합치기 전에 위치·회전·크기를 형상에 굽는다)
-function place(g: THREE.BufferGeometry, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, sz = sx) {
+export function place(g: THREE.BufferGeometry, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, sz = sx) {
   return g.applyMatrix4(
     new THREE.Matrix4().compose(v(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), v(sx, sy, sz)),
   );
 }
-const boxG = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
-const ballG = (r: number, seg = 16) => new THREE.SphereGeometry(r, seg, Math.max(8, Math.round(seg * 0.7)));
+export const boxG = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
+export const ballG = (r: number, seg = 16) => new THREE.SphereGeometry(r, seg, Math.max(8, Math.round(seg * 0.7)));
 
 // 두 점을 잇는 캡슐. 양 끝 굵기가 달라도 되고(팔다리), wide로 옆으로 넓힐 수 있다(몸통)
 function bone(a: THREE.Vector3, b: THREE.Vector3, ra: number, rb = ra, wide = 1) {
@@ -167,7 +167,7 @@ function spline(keys: [number, number][]) {
 }
 
 // 점 고리들을 차례로 이어 붙인 곡면 (loft). 고리마다 점 개수가 같아야 한다. 법선은 부드럽게 이어진다
-function strip(rings: THREE.Vector3[][], flip = false) {
+export function strip(rings: THREE.Vector3[][], flip = false) {
   const n = rings.length, m = rings[0].length;
   const pos = new Float32Array(n * m * 3), uv = new Float32Array(n * m * 2);
   rings.forEach((ring, i) =>
@@ -663,7 +663,7 @@ export function createFish(color: number, size: number) {
 // ---------------------------------------------------------------- 풍경
 
 // 울퉁불퉁한 덩어리 (수풀·바위 조각). 면이 각져 보이게 평면 셰이딩 재질과 함께 쓴다
-function lump(r: number, sx: number, sy: number, sz: number, rough: number, seed: number) {
+export function lump(r: number, sx: number, sy: number, sz: number, rough: number, seed: number) {
   const g = new THREE.IcosahedronGeometry(r, 2);
   const pos = g.attributes.position;
   for (let i = 0; i < pos.count; i++) {
@@ -689,11 +689,12 @@ function mound(profile: [number, number][], seg: number, wobble: (angle: number,
   return strip(rings, true);
 }
 
-function islandPalm(trunks: Parts, leaves: Parts, x: number, z: number, y: number, h: number, rand: () => number) {
+// trunkR: 줄기 굵기. 섬 보드 시설 그림(scripts/tiles)은 작게 찍혀도 보이도록 더 굵게 쓴다
+export function islandPalm(trunks: Parts, leaves: Parts, x: number, z: number, y: number, h: number, rand: () => number, trunkR = 0.3) {
   const yaw = rand() * Math.PI * 2, bend = 1.5 + rand() * 3.5;
   const top = v(x + Math.cos(yaw) * bend, y + h, z + Math.sin(yaw) * bend);
   const curve = new THREE.QuadraticBezierCurve3(v(x, y - 1, z), v(x + Math.cos(yaw) * bend * 0.2, y + h * 0.6, z + Math.sin(yaw) * bend * 0.2), top);
-  trunks.add(std(0x8a6a45, { rough: 0.9 }), new THREE.TubeGeometry(curve, 6, 0.3, 6));
+  trunks.add(std(0x8a6a45, { rough: 0.9 }), new THREE.TubeGeometry(curve, 6, trunkR, 6));
   const dark = std(0x23803f, { rough: 0.8, side: THREE.DoubleSide }), bright = std(0x3fae4f, { rough: 0.8, side: THREE.DoubleSide });
   const count = 8;
   for (let i = 0; i < count; i++) {

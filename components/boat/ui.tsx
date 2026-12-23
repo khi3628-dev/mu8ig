@@ -51,11 +51,25 @@ export function Cr({ value, sign, className = "" }: { value: number; sign?: bool
   );
 }
 
-// 그림 아이콘. 그림이 아직 없으면 점선 자리표시
+// 그림이 아직 없을 때 대신 쓰는 선 기호 (화면에 실제로 나오는 아이콘만)
+const ICON_LINES: Partial<Record<IconId, ReactNode>> = {
+  engine: <><path d="M4.5 17a8.5 8.5 0 1 1 15 0" /><path d="M12 14l4-5" /><circle cx="12" cy="14" r="1.3" /></>,
+  handling: <><circle cx="12" cy="12" r="8.5" /><circle cx="12" cy="12" r="2" /><path d="M3.8 10.5h6.3M13.9 10.5h6.3M12 14v6.4" /></>,
+  net: <><circle cx="10" cy="10" r="6.5" /><path d="M14.8 14.8L21 21M4.4 8h11.2M4.4 12h11.2M8 3.9v12.2M12 3.9v12.2" /></>,
+  flag: <path d="M6 21V4M6 5h11l-2.5 4L17 13H6" />,
+};
+
+// 그림 아이콘. 그림이 아직 없으면 선 기호, 그것도 없으면 점선 자리표시
 export function Icon({ id, size = 40, label }: { id: IconId; size?: number; label?: string }) {
   const src = ICON_ART[id];
   if (src) return <span className="inline-block shrink-0 bg-contain bg-center bg-no-repeat" style={{ ...artBg(src), width: size, height: size }} role="img" aria-label={label} />;
-  return <span className="yp-ph shrink-0" style={{ width: size, height: size }} aria-hidden />;
+  const lines = ICON_LINES[id];
+  if (!lines) return <span className="yp-ph shrink-0" style={{ width: size, height: size }} aria-hidden />;
+  return (
+    <span className="yp-icon-line shrink-0" style={{ width: size, height: size }} aria-hidden>
+      <svg viewBox="0 0 24 24" width={size * 0.62} height={size * 0.62} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{lines}</svg>
+    </span>
+  );
 }
 
 // 값이 바뀌면 숫자가 굴러가며 따라간다 (CR 표시용)

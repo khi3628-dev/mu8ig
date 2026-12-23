@@ -153,6 +153,7 @@
 
 /* 그림이 아직 없는 자리: 점선 상자 + 이름 */
 .yp-ph { display: grid; place-items: center; border: 1px dashed var(--yp-line-strong); color: var(--yp-ink-3); font-size: 10px; line-height: 1.1; text-align: center; background: rgba(255, 255, 255, 0.03); }
+.yp-icon-line { display: grid; place-items: center; color: var(--yp-gold-2); border: 1px solid rgba(248, 207, 90, 0.34); background: linear-gradient(160deg, rgba(248, 207, 90, 0.16), rgba(248, 207, 90, 0.04)); }
 
 /* ── 바탕 ───────────────────────────────────────────── */
 .yp-backdrop { background:

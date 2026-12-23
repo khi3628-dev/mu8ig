@@ -58,6 +58,11 @@ export default function IsoBoard({
   const top = Math.min(center(x0, y0)[1] - TH / 2 - 8, center(Math.min(...xs), Math.min(...ys))[1] - TH / 2 - TOP);
   const bottom = center(x1, y1)[1] + TH / 2 + DEPTH + 10;
 
+  const hints = order.filter((i) => usable(save, i, tool)).map((i) => {
+    const [cx, cy] = center(...xy(i));
+    return <polygon key={i} points={diamond(cx, cy, 0.9)} className={`yp-iso-hint ${tool === "sell" ? "yp-iso-hint--sell" : ""}`} />;
+  });
+
   return (
     <svg className="yp-iso" viewBox={`${left} ${top} ${right - left} ${bottom - top}`} preserveAspectRatio="xMidYMid meet" role="group" aria-label="island">
       <defs>
@@ -113,11 +118,8 @@ export default function IsoBoard({
         );
       })}
 
-      {/* 고른 도구를 쓸 수 있는 칸 */}
-      {order.filter((i) => usable(save, i, tool)).map((i) => {
-        const [cx, cy] = center(...xy(i));
-        return <polygon key={i} points={diamond(cx, cy, 0.9)} className={`yp-iso-hint ${tool === "sell" ? "yp-iso-hint--sell" : ""}`} />;
-      })}
+      {/* 고른 도구를 쓸 수 있는 칸. 판매는 시설이 있는 칸이라 시설 위에 그린다(아래에 그리면 큰 시설에 가려 안 보인다) */}
+      {tool !== "sell" && hints}
 
       {/* 시설 (뒤에서 앞으로) */}
       {order.filter((i) => save.cells[i].item).map((i) => {
@@ -139,6 +141,8 @@ export default function IsoBoard({
           </g>
         );
       })}
+
+      {tool === "sell" && hints}
 
       {/* 누르는 영역 (맨 위) */}
       {order.map((i) => {

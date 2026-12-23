@@ -679,6 +679,8 @@ export default function RaceView3D({ stats, perks, ghost, track, trophies, prize
     // 1인칭: 조작은 가속·브레이크·좌우만. 기어는 D 고정, 낚시는 가까이 가면 자동
     let firstPerson = false;
     let autoCatch = false;
+    // 시연 주행(스토어 영상·자동 점검용): 자동화 도구가 window.__ypDemo를 켜 두면 다음 부표를 향해 알아서 조향하고 물고기도 낚는다
+    const demo = (window as { __ypDemo?: boolean }).__ypDemo === true;
     const toggleView = () => {
       firstPerson = !firstPerson;
       reverse = false;
@@ -785,13 +787,15 @@ export default function RaceView3D({ stats, perks, ghost, track, trophies, prize
       touch.gear = false;
       const braking = on("s", "arrowdown") || touch.brake;
       // 한 손 조작은 알아서 가속하고(출발 신호 전에는 규칙 쪽이 움직이지 않게 잡아 둔다), 브레이크를 누르는 동안만 멈춘다
-      const throttle = oneHand ? (braking ? -1 : 1) : (on("w", "arrowup") || touch.gas ? 1 : 0) - (braking ? 1 : 0);
+      const throttle = oneHand || demo ? (braking ? -1 : 1) : (on("w", "arrowup") || touch.gas ? 1 : 0) - (braking ? 1 : 0);
       throttleOn = throttle > 0;
       const steerKeys = (on("d", "arrowright") || touch.right ? 1 : 0) - (on("a", "arrowleft") || touch.left ? 1 : 0);
+      const buoy = state.course[p0.next];
+      const turn = Math.atan2(buoy.y - p0.y, buoy.x - p0.x) - p0.heading;
       updateRace(state, dt, {
         throttle,
-        steer: THREE.MathUtils.clamp(steerKeys + touch.steer, -1, 1),
-        fish: firstPerson ? autoCatch : fishPressed || touch.fish,
+        steer: THREE.MathUtils.clamp(demo ? Math.atan2(Math.sin(turn), Math.cos(turn)) * 2 : steerKeys + touch.steer, -1, 1),
+        fish: firstPerson || demo ? autoCatch : fishPressed || touch.fish,
         reverse,
       });
       fishPressed = false;

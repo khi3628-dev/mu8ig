@@ -35,11 +35,11 @@ const SHOTS = [
   { id: "race-grandprix", kind: "race", track: "grandprix", at: 3.9, ko: ["해가 져도 달린다", "코스 5종"], en: ["Five courses", "from day to night"] },
 ];
 
-// 꾸며 놓은 섬: 모래(3~6, 3~5)에 시설, 바다에 부두와 요트.
+// 꾸며 놓은 섬: 모래(3~6, 3~5)에 시설, 바다에 부두와 요트. 키 큰 시설은 뒤쪽, 낮은 시설(풀·선베드)은 앞쪽에 둬서 서로 가리지 않게 한다.
 // 레이스 장면은 빈 섬·낮은 업그레이드로 찍는다 — 출발 직후 라이벌들이 화면 안에 함께 있도록
 function demoSave(race) {
-  const land = { "3,3": "palm", "4,3": "villa", "5,3": "lighthouse", "6,3": "palm", "3,4": "sunbed", "4,4": "pool", "5,4": "bar", "6,4": "sunbed", "3,5": "palm", "4,5": "sunbed", "5,5": "villa", "6,5": "palm" };
-  const sea = { "7,4": "dock", "8,4": "superyacht", "2,4": "dock", "1,4": "yacht", "5,6": "dock", "6,6": "yacht" };
+  const land = { "3,3": "lighthouse", "4,3": "villa", "5,3": "palm", "6,3": "palm", "3,4": "villa", "4,4": "bar", "5,4": "sunbed", "6,4": "sunbed", "3,5": "palm", "4,5": "palm", "5,5": "sunbed", "6,5": "pool" };;
+  const sea = { "7,4": "dock", "8,4": "superyacht", "2,4": "dock", "1,4": "yacht", "4,2": "dock", "4,1": "yacht" };
   const cells = [];
   for (let y = 0; y < 8; y++) {
     for (let x = 0; x < 10; x++) {

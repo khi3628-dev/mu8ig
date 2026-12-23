@@ -13,7 +13,20 @@ export const artBg = (src: string) => ({ backgroundImage: `url(${src})` });
 
 // 섬 보드에 올리는 시설 그림. foot = 그림 안에서 바닥 마름모의 중심(x, y)과 너비(px) → 보드가 칸에 맞춰 놓는다
 export interface TileSprite { src: string; w: number; h: number; footX: number; footY: number; footW: number }
-export const TILE_ART: Partial<Record<string, TileSprite>> = {}; // paradise.ts ItemId
+// 키는 paradise.ts의 ItemId. 아래 블록은 scripts/build-tiles.mjs가 그림을 찍을 때마다 다시 쓴다 (손으로 고치지 말 것)
+// tiles:begin
+export const TILE_ART: Partial<Record<string, TileSprite>> = {
+  palm: { src: "/boat/tiles/palm.webp", w: 338, h: 239, footX: 142, footY: 209, footW: 256 },
+  sunbed: { src: "/boat/tiles/sunbed.webp", w: 206, h: 196, footX: 93, footY: 143, footW: 256 },
+  bar: { src: "/boat/tiles/bar.webp", w: 318, h: 224, footX: 132, footY: 158, footW: 256 },
+  pool: { src: "/boat/tiles/pool.webp", w: 266, h: 147, footX: 129, footY: 81, footW: 256 },
+  villa: { src: "/boat/tiles/villa.webp", w: 280, h: 248, footX: 130, footY: 182, footW: 256 },
+  lighthouse: { src: "/boat/tiles/lighthouse.webp", w: 256, h: 345, footX: 128, footY: 299, footW: 256 },
+  dock: { src: "/boat/tiles/dock.webp", w: 291, h: 240, footX: 131, footY: 173, footW: 256 },
+  yacht: { src: "/boat/tiles/yacht.webp", w: 272, h: 236, footX: 134, footY: 212, footW: 256 },
+  superyacht: { src: "/boat/tiles/superyacht.webp", w: 300, h: 143, footX: 136, footY: 109, footW: 256 },
+};
+// tiles:end
 export const SKIN_ART: Partial<Record<string, string>> = {}; // meta.ts SKINS의 id → 제트스키 그림
 export type IconId =
   | "coin" | "gift" | "trophy" | "medal" | "engine" | "handling" | "net" | "bolt"
