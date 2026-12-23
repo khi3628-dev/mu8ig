@@ -1,0 +1,75 @@
+name: iOS 빌드 확인
+
+# 아이폰 앱 껍데기(ios-app)가 Xcode에서 실제로 빌드되는지 확인한다. 서명 없이 컴파일·링크까지만 본다.
+# 앱 껍데기나 이 파일이 바뀐 푸시에서만 돌고, 필요하면 수동으로도 돌릴 수 있다.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/ios-build.yml"
+      - "ios-app/**"
+      - "scripts/build-ios.mjs"
+      - "scripts/build-portal.mjs"
+
+concurrency:
+  group: ios-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    # xcode-27 이미지: Xcode 27.0~27.3, Node 24. 27.2는 시뮬레이터 런타임까지 설치돼 있다
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xcode 27.2 선택
+        run: |
+          sudo xcode-select -s /Applications/Xcode_27.2.app
+          xcodebuild -version
+          node -v
+
+      - name: 게임 도구 설치 (루트)
+        run: npm ci
+
+      - name: 앱 껍데기 설치
+        working-directory: ios-app
+        run: npm ci
+
+      - name: 게임을 ios-app/www로 묶기
+        working-directory: ios-app
+        run: node ../scripts/build-ios.mjs
+
+      - name: Xcode 프로젝트에 연결
+        working-directory: ios-app
+        run: npx cap sync ios
+
+      # 실패하면 로그에서 오류 줄을 뽑아 주석(annotation)으로 남긴다 — 로그를 열지 않아도 원인이 보이게
+      - name: 시뮬레이터용 빌드 (서명 없음)
+        working-directory: ios-app/ios/App
+        run: |
+          xcodebuild -list -project App.xcodeproj
+          if xcodebuild -project App.xcodeproj -scheme App -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/dd-sim" CODE_SIGNING_ALLOWED=NO build > "$RUNNER_TEMP/sim.log" 2>&1; then
+            tail -n 5 "$RUNNER_TEMP/sim.log"
+            echo "::notice::시뮬레이터용 빌드 성공 ($(xcodebuild -version | tr '\n' ' '))"
+          else
+            tail -n 80 "$RUNNER_TEMP/sim.log"
+            grep -E "error:|fatal error|Could not resolve|is not installed" "$RUNNER_TEMP/sim.log" | sort -u | head -n 9 | while IFS= read -r line; do echo "::error::${line:0:600}"; done
+            exit 1
+          fi
+
+      - name: 기기용 빌드 (서명 없음)
+        working-directory: ios-app/ios/App
+        run: |
+          if xcodebuild -project App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/dd-ios" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build > "$RUNNER_TEMP/ios.log" 2>&1; then
+            tail -n 5 "$RUNNER_TEMP/ios.log"
+            echo "::notice::기기용 빌드 성공, 앱 크기 $(du -sh "$RUNNER_TEMP/dd-ios/Build/Products/Release-iphoneos/App.app" | cut -f1)"
+          else
+            tail -n 80 "$RUNNER_TEMP/ios.log"
+            grep -E "error:|fatal error|Could not resolve|is not installed" "$RUNNER_TEMP/ios.log" | sort -u | head -n 9 | while IFS= read -r line; do echo "::error::${line:0:600}"; done
+            exit 1
+          fi
