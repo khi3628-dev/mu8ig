@@ -30,9 +30,9 @@ const GL = ["--use-gl=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu
 const SHOTS = [
   { id: "race-lagoon", kind: "race", track: "lagoon", at: 4.0, keepHint: true, ko: ["한 손으로 달리는", "제트스키 레이싱"], en: ["One-thumb", "jet ski racing"] },
   { id: "paradise", kind: "paradise", ko: ["상금으로 꾸미는", "나만의 요트 섬"], en: ["Build your own", "yacht paradise"] },
-  { id: "race-volcano", kind: "race", track: "volcano", at: 4.4, ko: ["3분 3랩", "라이벌 5명과 승부"], en: ["3 minutes, 3 laps", "5 rivals"] },
+  { id: "race-volcano", kind: "race", track: "volcano", at: 8.7, ko: ["3분 3랩", "라이벌 5명과 승부"], en: ["3 minutes, 3 laps", "5 rivals"] },
   { id: "courses", kind: "courses", ko: ["리그를 올려", "새 코스를 열어라"], en: ["Climb the leagues", "unlock new courses"] },
-  { id: "race-grandprix", kind: "race", track: "grandprix", at: 3.9, ko: ["해가 져도 달린다", "코스 5종"], en: ["Five courses", "from day to night"] },
+  { id: "race-grandprix", kind: "race", track: "grandprix", at: 7.7, ko: ["해가 져도 달린다", "코스 5종"], en: ["Five courses", "from day to night"] },
 ];
 
 // 꾸며 놓은 섬: 모래(3~6, 3~5)에 시설, 바다에 부두와 요트. 키 큰 시설은 뒤쪽, 낮은 시설(풀·선베드)은 앞쪽에 둬서 서로 가리지 않게 한다.
@@ -59,8 +59,10 @@ const hudTime = async (p) => {
 async function openGame(browser, dev, lang, track) {
   const ctx = await browser.newContext({ locale: lang === "ko" ? "ko-KR" : "en-US", viewport: { width: dev.w, height: dev.h }, deviceScaleFactor: dev.dsf, hasTouch: true, isMobile: true });
   const p = await ctx.newPage();
-  // 프레임마다 게임 시간을 20ms씩만 흐르게 한다: 느린 컴퓨터에서 찍어도 게임이 해상도를 낮추지 않는다
+  // 프레임마다 게임 시간을 20ms씩만 흐르게 한다: 느린 컴퓨터에서 찍어도 게임이 해상도를 낮추지 않는다.
+  // 주행은 게임의 시연 주행에 맡긴다 (출발 몇 초 뒤 라이벌과 섞여 달리는 장면을 찍으려고)
   await p.addInitScript(() => {
+    window.__ypDemo = true;
     const orig = window.requestAnimationFrame.bind(window);
     let fake = 0;
     window.requestAnimationFrame = (cb) => orig(() => { fake += 20; cb(fake); });

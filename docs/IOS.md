@@ -215,7 +215,7 @@ Capacitor 8 계열(`@capacitor/core`·`ios`·`cli` 8.7.1, `@capacitor-community/
 ## 11. 확인 필요 목록
 
 - ~~Xcode에서 프로젝트가 빌드되는지~~ — **확인함(2026-12-23)**: GitHub Actions의 `xcode-27` 러너(Xcode 27.2, Node 24)에서
-  3장의 순서 그대로(`npm ci` → `build-ios.mjs` → `cap sync ios`) 돌린 뒤 시뮬레이터용(Debug)·기기용(Release) 빌드가 서명 없이 모두 성공했다. 앱 크기 13MB(임시 아이콘·시작 화면을 넣은 뒤에는 20MB — 시작 화면 그림 3장이 크다).
+  3장의 순서 그대로(`npm ci` → `build-ios.mjs` → `cap sync ios`) 돌린 뒤 시뮬레이터용(Debug)·기기용(Release) 빌드가 서명 없이 모두 성공했다. 앱 크기 13MB(임시 아이콘·시작 화면을 넣은 뒤에는 20MB — 시작 화면 그림 3장이 크다). 알림 플러그인(`@capacitor/local-notifications`)을 더한 뒤에도 두 빌드 모두 성공, 21MB.
   워크플로는 `.github/workflows/ios-build.yml` — `ios-app/`이나 빌드 스크립트가 바뀐 푸시마다 다시 확인한다.
   서명·아카이브·TestFlight 업로드는 Apple 계정이 있어야 해서 확인하지 못했다.
 - 손으로 고친 `project.pbxproj` — 위 빌드로 확인됨. 사용자 Mac의 Xcode 27.3에서도 `plutil -lint` 통과, 프로젝트 읽기까지 확인.

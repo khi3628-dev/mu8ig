@@ -108,16 +108,16 @@ async function record(browser, lang, scene, dir) {
   const cues = new Map();
   const at = (sec, fn) => cues.set(Math.round(sec * FPS), fn);
   at(0.3, () => p.evaluate(([a, b, low]) => window.__ypCaption(a, b, low), [...scene[lang], scene.kind === "paradise"]));
-  if (scene.kind === "race" && scene.hintOff > 0) {
-    // 살짝 끌었다 놓아 조향 안내를 지운다
-    at(scene.hintOff, async () => {
-      const y = H * 0.55;
-      await p.mouse.move(W * 0.4, y);
-      await p.mouse.down();
-      await p.mouse.move(W * 0.4 + 16, y, { steps: 2 });
-      await p.mouse.up();
-    });
-  }
+  // 살짝 끌었다 놓아 조향 안내를 지운다. 첫 장면은 안내를 잠깐 보여 준 뒤에, 나머지는 찍기 전에
+  const dropHint = async () => {
+    const y = H * 0.55;
+    await p.mouse.move(W * 0.4, y);
+    await p.mouse.down();
+    await p.mouse.move(W * 0.4 + 16, y, { steps: 2 });
+    await p.mouse.up();
+  };
+  if (scene.kind === "race" && scene.hintOff > 0) at(scene.hintOff, dropHint);
+  else if (scene.kind === "race") await dropHint();
   if (scene.kind === "paradise") {
     at(1.0, () => palette.nth(5).tap()); // 등대
     at(1.6, () => cell(TOWER_CELL).tap());
