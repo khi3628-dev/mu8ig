@@ -24,6 +24,7 @@ export interface Hud {
   boost: boolean;
   message: string;
   firstPerson: boolean;
+  driftHint: boolean; // 드리프트 방법 안내를 띄울지 (처음 몇 판, 아직 한 번도 안 써 봤을 때)
 }
 
 export type TouchFlag = "gas" | "brake" | "left" | "right" | "fish" | "gear" | "view";
@@ -255,6 +256,15 @@ export default function RaceHud({
                 <TouchButton label={ko ? "브레이크" : "brake"} {...hold("brake")}><Glyph id="down" size={30} /></TouchButton>
                 <TouchButton label={ko ? "가속" : "gas"} className="yp-touch--gas" {...hold("gas")}><Glyph id="up" size={40} /></TouchButton>
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* 드리프트 안내: 조향 안내가 사라진 자리에. 물고기가 가까우면 낚시 알림에 자리를 내준다 */}
+        {hud.driftHint && !hud.canFish && (!oneHand || steered) && (
+          <div className="pointer-events-none absolute bottom-16 left-1/2 -translate-x-1/2 pointer-coarse:bottom-44 landscape:pointer-coarse:bottom-4 portrait:pointer-coarse:bottom-[188px]">
+            <div className="yp-drag-hint yp-rise">
+              <span className="whitespace-nowrap text-[14px] font-bold text-white">{t(L, "driftHint")}</span>
             </div>
           </div>
         )}

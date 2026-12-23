@@ -22,7 +22,17 @@ const DRAG = 6;
 const TURN_RATE = 2.2;
 const BOOST_TIME = 1.5;
 const BOOST_RADIUS = 5;
-const CATCH_SLOW_TIME = 1;
+const PAD_OFFSET = 9; // 부스트 패드가 중앙선에서 벗어난 거리 (m)
+// 드리프트: 끝까지 꺾은 채 버티면 선체가 먼저 돌아가고 진행 방향은 뒤따라온다(미끄러짐). 놓으면 모은 만큼 부스트를 받는다.
+// 살짝 꺾는 조향은 예전 그대로라, 드리프트를 몰라도 달릴 수 있다. 게이트 하나에 한 번만 모여서 직선에서 좌우로 흔들어도 이득이 없다.
+export const DRIFT_STEER = 0.9; // 이만큼 넘게 꺾어야 드리프트
+const DRIFT_DELAY = 0.12; // 꺾은 채 버텨야 하는 시간 (초). 톡톡 치는 조향은 미끄러지지 않는다
+const DRIFT_MIN_SPEED = 14;
+const DRIFT_GRIP = 0.55; // 미끄러지는 동안 진행 방향이 도는 속도 비율 (선체 조향 대비)
+const DRIFT_SLIDE = 0.55; // 선체가 진행 방향보다 더 돌아갈 수 있는 각도 (라디안)
+const DRIFT_SPEED = 0.94; // 미끄러지는 동안의 최고 속도 비율
+const DRIFT_RECOVER = 9; // 놓은 뒤 선체가 진행 방향으로 되돌아오는 빠르기 (1/초)
+export const DRIFT_TIERS = [{ charge: 0.3, boost: 0.7 }, { charge: 0.65, boost: 1.2 }]; // 모은 양 → 부스트(초)
 const REVERSE_SPEED = 7; // 후진 최고 속도 (약 25km/h)
 const REVERSE_ACCEL = 6;
 const HULL_RADIUS = 1.6; // 제트스키끼리 부딪히는 반경 (m)
@@ -32,8 +42,12 @@ const BUMP_BASE = 2.5;
 const BUMP_GAIN = 0.5;
 const BUMP_MAX = 7;
 const BUMP_DECAY = 4; // 1/초
-const PACK_GAIN = 0.08; // AI 접전 보정: 체크포인트 하나 차이당 속도 ±8%
-const PACK_MAX = 0.22; // 보정 상한 ±22% (잘하는 사람에게도 긴장을 주고, 서툰 사람은 꼴찌로 고정되지 않게)
+const PACK_GAIN = 0.3; // AI 접전 보정: 목표 자리에서 체크포인트 하나만큼 벌어지면 속도 ±30%
+// 보정 상한 [마지막 바퀴 전, 마지막 바퀴]. 두 바퀴는 무리를 붙여 두고, 마지막 바퀴는 풀어서 실력으로 결판나게 한다
+const PACK_CATCH = [0.18, 0.06]; // 뒤처진 AI가 빨라지는 쪽
+const PACK_EASE = [0.26, 0.14]; // 앞선 AI가 늦춰 주는 쪽
+const PACK_FADE = 0.3; // 마지막 바퀴의 이만큼을 달리는 동안 서서히 바뀐다
+const AI_FORM = 0.06; // 레이스마다 달라지는 AI의 그날 컨디션 (최고 속도의 ±3%). 늘 같은 상대가 이기지 않게
 
 export interface Point { x: number; y: number }
 
@@ -66,23 +80,27 @@ export interface Racer {
   speed: number;
   topSpeed: number; // AI 목표 속도
   laneOffset: number; // AI가 중심선에서 벗어나 달리는 거리
+  lead: number; // AI가 지키려는 자리: 플레이어보다 앞선 체크포인트 수 (음수 = 뒤)
   lap: number;
   next: number; // 다음에 통과할 체크포인트 인덱스
   finishTime: number | null;
   boost: number;
-  slow: number;
+  slide: number; // 드리프트로 선체가 진행 방향보다 더 돌아간 각도 (라디안). 실제로 나아가는 방향 = heading - slide
+  hold: number; // 같은 쪽으로 끝까지 꺾은 채 버틴 시간 (초). 부호는 방향 (왼쪽 음수)
+  drift: number; // 이번 드리프트로 모은 양 (핸들링 강화가 없을 때 버틴 초)
+  driftGate: number; // 드리프트 부스트를 마지막으로 받은 구간 (통과한 게이트 수)
   kx: number; // 부딪혀 튕겨 나가는 속도 (m/s)
   ky: number;
 }
 
-export interface FishSpecies { name: string; emoji: string; value: number; weight: number }
+export interface FishSpecies { name: string; emoji: string; value: number; weight: number; boost: number } // boost: 낚으면 받는 부스트 (초)
 
 // emoji는 2D 버전이 물 위에 그리는 물고기 그림 (화면 문구에는 쓰지 않는다)
 export const FISH: FishSpecies[] = [
-  { name: "정어리", emoji: "🐟", value: 30, weight: 50 },
-  { name: "고등어", emoji: "🐠", value: 60, weight: 30 },
-  { name: "참치", emoji: "🐡", value: 150, weight: 15 },
-  { name: "황금 청새치", emoji: "✨", value: 400, weight: 5 },
+  { name: "정어리", emoji: "🐟", value: 30, weight: 50, boost: 0.5 },
+  { name: "고등어", emoji: "🐠", value: 60, weight: 30, boost: 0.7 },
+  { name: "참치", emoji: "🐡", value: 150, weight: 15, boost: 1.1 },
+  { name: "황금 청새치", emoji: "✨", value: 400, weight: 5, boost: 2 },
 ];
 
 export interface JumpingFish {
@@ -149,14 +167,14 @@ export interface RaceResult {
   standings: { name: string; isPlayer: boolean; time: number | null }[];
 }
 
-// 선두 AI는 업그레이드 없는 플레이어(30)보다 약간 빠르다. 뒤처진 쪽을 당겨 주는 접전 보정(PACK_*)이
-// 서툰 사람을 꼴찌에 고정하지 않게 막아 주고, 잘하는 사람에게는 추월 경쟁을 만든다.
+// AI는 업그레이드 없는 플레이어(30)보다 조금 느리지만 접전 보정(PACK_*)으로 곁에 붙는다. 드리프트·부스트 패드·낚시를
+// 쓰지 않고 부표만 따라가면 상위권은 하되 우승은 가끔이고, 다 쓰면 대체로 이긴다.
 const AI_PROFILES = [
-  { name: "마르코", color: "#ef4444", topSpeed: 30.5 },
-  { name: "소피아", color: "#f97316", topSpeed: 29.3 },
-  { name: "레오", color: "#22c55e", topSpeed: 28.2 },
-  { name: "아이라", color: "#a855f7", topSpeed: 27.1 },
-  { name: "카이", color: "#0ea5e9", topSpeed: 26 },
+  { name: "마르코", color: "#ef4444", topSpeed: 28.8, lead: 0.2 },
+  { name: "소피아", color: "#f97316", topSpeed: 28.3, lead: 0.1 },
+  { name: "레오", color: "#22c55e", topSpeed: 27.7, lead: 0 },
+  { name: "아이라", color: "#a855f7", topSpeed: 27.1, lead: -0.15 },
+  { name: "카이", color: "#0ea5e9", topSpeed: 26.5, lead: -0.3 },
 ];
 
 export function createCourse(track: TrackId = "lagoon"): Point[] {
@@ -180,7 +198,7 @@ export function createRace(
   const back = { x: -Math.cos(heading), y: -Math.sin(heading) };
   const side = { x: -Math.sin(heading), y: Math.cos(heading) };
   const faster = aiSpeedBonus(trophies);
-  const profiles = [{ name: "나", color: "#ffffff", topSpeed: stats.topSpeed }, ...AI_PROFILES.map((p) => ({ ...p, topSpeed: (p.topSpeed + faster) * (opts.aiScale ?? 1) }))];
+  const profiles = [{ name: "나", color: "#ffffff", topSpeed: stats.topSpeed, lead: 0 }, ...AI_PROFILES.map((p) => ({ ...p, topSpeed: (p.topSpeed + faster) * (opts.aiScale ?? 1) * (1 + (rand() - 0.5) * AI_FORM) }))];
   const racers: Racer[] = profiles.map((p, i) => {
     const row = Math.floor(i / 2);
     const col = i % 2 === 0 ? -1 : 1;
@@ -196,16 +214,22 @@ export function createRace(
       next: 1,
       finishTime: null,
       boost: 0,
-      slow: 0,
+      slide: 0,
+      hold: 0,
+      drift: 0,
+      driftGate: -1,
       kx: 0,
       ky: 0,
     };
   });
+  // 패드는 중앙선에서 좌우로 번갈아 비켜 놓는다: 부표만 따라가면 밟히지 않고, 밟으려면 길을 골라야 한다
   const boostPads = course
     .filter((_, i) => i % 2 === 1)
     .map((p, j) => {
       const q = course[(j * 2 + 2) % course.length];
-      return { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
+      const len = Math.hypot(q.x - p.x, q.y - p.y) || 1;
+      const off = j % 2 === 0 ? PAD_OFFSET : -PAD_OFFSET;
+      return { x: (p.x + q.x) / 2 - ((q.y - p.y) / len) * off, y: (p.y + q.y) / 2 + ((q.x - p.x) / len) * off };
     });
   return {
     stats,
@@ -301,19 +325,18 @@ export function updateRace(state: RaceState, dt: number, input: RaceInput, rand:
     } else {
       steerAI(state, r, dt, playerProgress);
     }
-    r.x += Math.cos(r.heading) * r.speed * dt;
-    r.y += Math.sin(r.heading) * r.speed * dt;
+    r.x += Math.cos(r.heading - r.slide) * r.speed * dt;
+    r.y += Math.sin(r.heading - r.slide) * r.speed * dt;
     r.x += r.kx * dt;
     r.y += r.ky * dt;
     const fade = Math.exp(-BUMP_DECAY * dt);
     r.kx *= fade;
     r.ky *= fade;
     r.boost = Math.max(0, r.boost - dt);
-    r.slow = Math.max(0, r.slow - dt);
     for (const pad of state.boostPads) {
       if (Math.hypot(pad.x - r.x, pad.y - r.y) < BOOST_RADIUS) {
         if (r.isPlayer && r.boost === 0) say(state, "BOOST");
-        r.boost = BOOST_TIME * (r.isPlayer ? 1 + state.perks.boost : 1);
+        addBoost(state, r, BOOST_TIME);
       }
     }
     checkpoints(state, r);
@@ -330,7 +353,7 @@ export function updateRace(state: RaceState, dt: number, input: RaceInput, rand:
 function maxSpeedFor(state: RaceState, r: Racer, base: number) {
   let max = r.boost > 0 ? base * BOOST_MULT : base;
   if (distanceToCourse(state.course, r.x, r.y) > TRACK_HALF) max = Math.min(max, OFF_TRACK_SPEED);
-  if (r.slow > 0) max *= 0.6;
+  if (drifting(r)) max *= DRIFT_SPEED;
   return max;
 }
 
@@ -345,7 +368,22 @@ const towardZero = (v: number, rate: number, dt: number) =>
 function steerPlayer(state: RaceState, r: Racer, input: RaceInput, dt: number) {
   const grip = Math.min(1, Math.abs(r.speed) / 8) + 0.3;
   // 후진 중에는 실제 배처럼 조향이 반대로 먹는다
-  r.heading += input.steer * state.stats.turnRate * grip * dt * (r.speed < 0 ? -1 : 1);
+  const turn = input.steer * state.stats.turnRate * grip * dt * (r.speed < 0 ? -1 : 1);
+  const hard = Math.abs(input.steer) >= DRIFT_STEER && r.speed > DRIFT_MIN_SPEED ? Math.sign(input.steer) : 0;
+  if (hard === 0 || hard * r.hold < 0) endDrift(state, r);
+  r.hold = hard === 0 ? 0 : r.hold + hard * dt;
+  if (drifting(r)) {
+    const travel = r.heading - r.slide + turn * DRIFT_GRIP;
+    r.slide = Math.max(-DRIFT_SLIDE, Math.min(DRIFT_SLIDE, r.slide + turn * (1 - DRIFT_GRIP)));
+    r.heading = travel + r.slide;
+    if (r.driftGate !== gatesPassed(state, r) && distanceToCourse(state.course, r.x, r.y) <= TRACK_HALF) {
+      r.drift += dt * (state.stats.turnRate / TURN_RATE); // 핸들링을 강화하면 코너가 빨리 끝나는 만큼 빨리 모인다
+    }
+  } else {
+    const back = r.slide * (1 - Math.exp(-DRIFT_RECOVER * dt));
+    r.slide -= back;
+    r.heading += turn - back;
+  }
   const max = maxSpeedFor(state, r, r.topSpeed);
   if (input.throttle > 0 && input.reverse) {
     // 앞으로 달리던 중이면 먼저 멈춘 뒤 뒤로 간다
@@ -354,6 +392,27 @@ function steerPlayer(state: RaceState, r: Racer, input: RaceInput, dt: number) {
   else if (input.throttle < 0) r.speed = towardZero(r.speed, BRAKE, dt);
   else r.speed = towardZero(r.speed, DRAG, dt);
   if (r.speed > max) r.speed = Math.max(max, r.speed - BRAKE * dt);
+}
+
+export const drifting = (r: Racer) => Math.abs(r.hold) >= DRIFT_DELAY;
+
+const gatesPassed = (state: RaceState, r: Racer) => r.lap * state.course.length + r.next;
+
+// 지금 놓으면 받을 드리프트 부스트 단계 (0 = 아직 없음)
+export const driftTier = (r: Racer) => DRIFT_TIERS.filter((t) => r.drift >= t.charge).length;
+
+function endDrift(state: RaceState, r: Racer) {
+  const tier = driftTier(r);
+  r.drift = 0;
+  if (tier === 0 || r.speed <= DRIFT_MIN_SPEED) return;
+  r.driftGate = gatesPassed(state, r);
+  addBoost(state, r, DRIFT_TIERS[tier - 1].boost);
+  say(state, tier === DRIFT_TIERS.length ? "SUPER DRIFT" : "DRIFT");
+}
+
+// 부스트는 더 긴 쪽만 남는다 (쌓아 두고 내내 켜 놓지 못하게)
+function addBoost(state: RaceState, r: Racer, seconds: number) {
+  r.boost = Math.max(r.boost, seconds * (r.isPlayer ? 1 + state.perks.boost : 1));
 }
 
 // 제트스키끼리 겹치면 서로 밀어내고, 부딪히는 순간 튕겨 나가며 속도를 잃는다
@@ -415,9 +474,11 @@ function steerAI(state: RaceState, r: Racer, dt: number, playerProgress: number)
   let diff = desired - r.heading;
   diff = Math.atan2(Math.sin(diff), Math.cos(diff));
   r.heading += Math.max(-1, Math.min(1, diff * 2)) * TURN_RATE * dt;
-  // 접전 유지: 플레이어보다 뒤처지면 조금 빨라지고, 많이 앞서면 조금 늦춘다
-  const gap = playerProgress - progress(state, r);
-  const pace = 1 + Math.max(-PACK_MAX, Math.min(PACK_MAX, gap * PACK_GAIN));
+  // 접전 유지: 플레이어 둘레의 목표 자리(lead)보다 뒤처지면 빨라지고, 앞서면 늦춘다
+  const gap = playerProgress + r.lead - progress(state, r);
+  const late = Math.max(0, Math.min(1, (playerProgress / n - (LAPS - 1)) / PACK_FADE));
+  const cap = ([before, last]: number[]) => before + (last - before) * late;
+  const pace = 1 + Math.max(-cap(PACK_EASE), Math.min(cap(PACK_CATCH), gap * PACK_GAIN));
   approachSpeed(r, maxSpeedFor(state, r, r.topSpeed * pace), dt);
 }
 
@@ -485,7 +546,7 @@ function updateFish(state: RaceState, dt: number, rand: () => number) {
 
 export const MISS_MESSAGE = "MISS";
 
-// 근처에서 뛰어오른 물고기를 낚아챈다. 대신 잠깐 감속한다 (레이스 vs 낚시의 트레이드오프)
+// 근처에서 뛰어오른 물고기를 낚아챈다. 귀한 물고기일수록 긴 부스트를 준다 — 물고기를 따라 길을 바꿀 이유가 된다
 export function tryCatch(state: RaceState, player: Racer) {
   if (state.time < 0 || player.finishTime !== null) return;
   const near = state.fish
@@ -499,8 +560,8 @@ export function tryCatch(state: RaceState, player: Racer) {
   state.fish = state.fish.filter((f) => f !== near.f);
   state.caught.push(near.f.species);
   state.lastCatch = { species: near.f.species, at: state.time };
-  player.slow = CATCH_SLOW_TIME;
   const s = FISH[near.f.species];
+  addBoost(state, player, s.boost);
   say(state, `${s.name} +${fishValue(state, near.f.species)}`);
 }
 

@@ -207,6 +207,9 @@ export class RaceAudio {
       case "go":
         if (!this.playRec("go", 0.8)) this.beep(930, 0.55, 0.1);
         break;
+      case "drift":
+        this.beep(e.tier === 1 ? 740 : 1110, 0.09, 0.05);
+        break;
       case "boost":
         if (!this.playRec("boost", 0.8)) this.noiseHit("bandpass", 400, 3200, 0.7, 0.18);
         break;

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import type { RaceScreenProps } from "@/components/boat/BoatApp";
 import { ghostPose } from "@/lib/boat/ghost";
-import { FISH, LAPS, TRACK_HALF, createRace, fishCoins, fishValue, legendCatchActive, raceResult, splitNow, standings, updateRace, type RaceState } from "@/lib/boat/race";
+import { DRIFT_TIERS, FISH, LAPS, TRACK_HALF, createRace, fishCoins, fishValue, legendCatchActive, raceResult, splitNow, standings, driftTier, drifting, updateRace, type RaceState } from "@/lib/boat/race";
 import {
   RIDER_AIM, RIDER_EYE, RIVAL_STYLES, createBuoys, createFish, createGate, createIsland, createJetSki, createSailYacht, createSuperyacht,
   disposeObject, disposeSharedMaterials,
@@ -46,7 +46,7 @@ const MINIMAP_PAD = 10; // 미니맵 여백 (px)
 
 // 효과음이 나는 순간에 함께 울리는 진동 (출발 신호·부스트·충돌·낚시·랩·완주)
 const HAPTICS: Partial<Record<SfxEvent["type"], Haptic>> = {
-  go: "tap", boost: "boost", contact: "bump", catch: "catch", lap: "lap", finish: "finish",
+  go: "tap", drift: "tap", boost: "boost", contact: "bump", catch: "catch", lap: "lap", finish: "finish",
 };
 
 // 수면 위에 깔리는 것들(항적·그림자·부스트 패드): 물 바로 다음, 다른 물체보다 먼저 그린다.
@@ -56,7 +56,7 @@ const SURFACE = { transparent: false, blending: THREE.CustomBlending, depthTest:
 const WATER_ORDER = -0.5;
 const SURFACE_ORDER = -0.3;
 
-function toHud(s: RaceState, canFish: boolean, reverse = false, firstPerson = false): Hud {
+function toHud(s: RaceState, canFish: boolean, rookie: boolean, reverse = false, firstPerson = false): Hud {
   const p = s.racers[0];
   return {
     time: s.time,
@@ -72,8 +72,11 @@ function toHud(s: RaceState, canFish: boolean, reverse = false, firstPerson = fa
     boost: p.boost > 0,
     message: s.messageTimer > 0 ? s.message : "",
     firstPerson,
+    driftHint: rookie && s.time > DRIFT_HINT_AT && p.driftGate < 0 && !s.done,
   };
 }
+
+const DRIFT_HINT_AT = 6; // 출발하고 이만큼 지나도 드리프트를 안 써 봤으면 방법을 알려 준다 (초, 처음 몇 판만)
 
 const angleDiff = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 
@@ -406,7 +409,7 @@ export default function RaceView3D({ stats, perks, ghost, track, trophies, prize
   const miniRef = useRef<HTMLCanvasElement>(null);
   // steer: 한 손 조작에서 화면을 끈 만큼의 조향 값 (-1..1)
   const touchRef = useRef({ gas: false, brake: false, left: false, right: false, fish: false, gear: false, view: false, steer: 0 });
-  const [hud, setHud] = useState<Hud>(() => toHud(createRace(Math.random, stats, perks, ghost, { track, trophies, prizeBonus, aiScale }), false));
+  const [hud, setHud] = useState<Hud>(() => toHud(createRace(Math.random, stats, perks, ghost, { track, trophies, prizeBonus, aiScale }), false, aiScale < 1));
   // 터치 기기에서 조작 설정이 auto면 한 손 조작: 출발하면 알아서 가속하고, 화면을 좌우로 끌어 방향을 잡는다
   const [coarse] = useState(() => typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches);
   const oneHand = coarse && controls === "auto";
@@ -630,6 +633,12 @@ export default function RaceView3D({ stats, perks, ghost, track, trophies, prize
       return { ...s, tag, shade, wake, hop: createHop(), roll: 0, prevHeading: r.heading, acc: 0 };
     });
 
+    // 드리프트 빛: 미끄러지는 동안 내 제트스키 아래에서 커지고, 큰 부스트가 모이면 하늘색에서 금색으로 바뀐다
+    const driftGlow = onSurface(
+      new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: blobTex, ...SURFACE, blending: THREE.AdditiveBlending })),
+      SURFACE_ORDER + 0.1,
+    );
+
     // 베스트 기록 고스트: 같은 제트스키를 반투명 하늘색으로
     let ghostSki: THREE.Group | null = null;
     let ghostTag: ReturnType<typeof nameTag> | null = null;
@@ -681,6 +690,7 @@ export default function RaceView3D({ stats, perks, ghost, track, trophies, prize
     let autoCatch = false;
     // 시연 주행(스토어 영상·자동 점검용): 자동화 도구가 window.__ypDemo를 켜 두면 다음 부표를 향해 알아서 조향하고 물고기도 낚는다
     const demo = (window as { __ypDemo?: boolean }).__ypDemo === true;
+    let demoTurn = 0; // 시연 주행이 드리프트로 돌고 있는 방향
     const toggleView = () => {
       firstPerson = !firstPerson;
       reverse = false;
@@ -791,10 +801,12 @@ export default function RaceView3D({ stats, perks, ghost, track, trophies, prize
       throttleOn = throttle > 0;
       const steerKeys = (on("d", "arrowright") || touch.right ? 1 : 0) - (on("a", "arrowleft") || touch.left ? 1 : 0);
       const buoy = state.course[p0.next];
-      const turn = Math.atan2(buoy.y - p0.y, buoy.x - p0.x) - p0.heading;
+      const turn = angleDiff(Math.atan2(buoy.y - p0.y, buoy.x - p0.x), p0.heading - p0.slide);
+      if (Math.abs(turn) > 0.3) demoTurn = Math.sign(turn);
+      else if (turn * demoTurn < 0.04) demoTurn = 0;
       updateRace(state, dt, {
         throttle,
-        steer: THREE.MathUtils.clamp(demo ? Math.atan2(Math.sin(turn), Math.cos(turn)) * 2 : steerKeys + touch.steer, -1, 1),
+        steer: THREE.MathUtils.clamp(demo ? demoTurn || turn * 2 : steerKeys + touch.steer, -1, 1),
         fish: firstPerson || demo ? autoCatch : fishPressed || touch.fish,
         reverse,
       });
@@ -866,7 +878,7 @@ export default function RaceView3D({ stats, perks, ghost, track, trophies, prize
         ski.prevHeading = r.heading;
         const targetRoll = THREE.MathUtils.clamp(yawRate * 0.25, -0.55, 0.55) * Math.min(speedFrac, 1);
         ski.roll += (targetRoll - ski.roll) * (1 - Math.exp(-6 * dt));
-        ski.lean.rotation.x = ski.roll;
+        ski.lean.rotation.x = ski.roll + r.slide * 0.5; // 드리프트 중에는 안쪽으로 더 눕는다
 
         // 수면 그림자: 태양 반대쪽으로 살짝 밀리고, 떠오르면 옅어진다
         const lift = Math.max(0, ski.hop.y - surf - RIDE_HEIGHT);
@@ -881,7 +893,7 @@ export default function RaceView3D({ stats, perks, ghost, track, trophies, prize
 
         // 가까운 제트스키만 물보라를 뿜는다 (입자를 아낀다)
         if (!r.isPlayer && Math.hypot(r.x - p0.x, r.y - p0.y) > 170) return;
-        const boost = r.boost > 0 ? 1.6 : 1;
+        const boost = r.boost > 0 || drifting(r) ? 1.6 : 1;
         if (impact > 2) {
           // 착수 물보라: 사방으로 튀는 물방울과 물안개
           for (let k = Math.round((r.isPlayer ? 46 : 22) * detail); k > 0; k--) {
@@ -907,7 +919,7 @@ export default function RaceView3D({ stats, perks, ghost, track, trophies, prize
               );
             } else if (pick < 0.92) {
               // 선체 양옆으로 갈라지는 물보라 (도는 쪽 바깥이 더 세다)
-              const side = Math.random() < 0.5 + ski.roll * 0.8 ? 1 : -1, along = -1 + Math.random() * 2.6, out = 1.8 + Math.random() * 3;
+              const side = Math.random() < 0.5 + ski.roll * 0.8 - r.slide ? 1 : -1, along = -1 + Math.random() * 2.6, out = 1.8 + Math.random() * 3;
               drop(
                 r.x + dirX * along - dirZ * side * 0.8, 0.2, r.y + dirZ * along + dirX * side * 0.8, surf,
                 dirX * carry * 1.1 - dirZ * side * out, 1 + Math.random() * 2.6, dirZ * carry * 1.1 + dirX * side * out,
@@ -918,6 +930,12 @@ export default function RaceView3D({ stats, perks, ghost, track, trophies, prize
           }
         }
       });
+
+      const charge = Math.min(p0.drift / DRIFT_TIERS[DRIFT_TIERS.length - 1].charge, 1);
+      driftGlow.visible = p0.drift > 0;
+      driftGlow.position.set(p0.x, waveAt(p0.x, p0.y, t), p0.y);
+      driftGlow.scale.setScalar(5 + charge * 4);
+      driftGlow.material.color.setHex(charge === 1 ? 0xffb020 : 0x35d6ff).multiplyScalar(driftTier(p0) > 0 ? 0.55 : 0.25);
 
       // 소리: 엔진·물살은 매 프레임, 효과음은 상태가 바뀔 때
       if (audio) {
@@ -1004,7 +1022,7 @@ export default function RaceView3D({ stats, perks, ghost, track, trophies, prize
       }
 
       // 추적 카메라
-      camHeading += angleDiff(p0.heading, camHeading) * (1 - Math.exp(-4 * dt));
+      camHeading += angleDiff(p0.heading - p0.slide, camHeading) * (1 - Math.exp(-4 * dt)); // 나아가는 쪽을 봐야 미끄러지는 선체가 보인다
       const cx = Math.cos(camHeading), cz = Math.sin(camHeading);
       const intro = Math.max(0, -state.time) / 3;
       if (state.contacts > seenContacts) {
@@ -1055,7 +1073,7 @@ export default function RaceView3D({ stats, perks, ghost, track, trophies, prize
       hudTimer -= dt;
       if (hudTimer <= 0) {
         hudTimer = 0.1;
-        setHud(toHud(state, canFish, reverse, firstPerson));
+        setHud(toHud(state, canFish, aiScale < 1, reverse, firstPerson));
       }
       if (state.done && !finished) {
         finished = true;

@@ -49,6 +49,13 @@ constexpr double kCatchRadius = 9;
 constexpr std::array<int, 6> kRankPrize = {1500, 1000, 700, 450, 300, 200};
 constexpr double kGhostDt = 0.2;         // 고스트 기록 간격 (초)
 constexpr double kLegendShowSeconds = 2.5;
+// 드리프트: 끝까지 꺾은 채 버티면 미끄러지고, 놓으면 모은 만큼 부스트를 받는다 (규칙 설명은 웹 race.ts)
+constexpr double kDriftSteer = 0.9;
+struct DriftTier {
+  double charge;
+  double boost;
+};
+inline constexpr std::array<DriftTier, 2> kDriftTiers = {{{0.3, 0.7}, {0.65, 1.2}}};
 inline const char* const kMissMessage = "MISS";
 inline const char* const kMissedBuoyMessage = "MISSED BUOY";
 
@@ -66,7 +73,7 @@ struct RacePerks {
   double prize = 0;       // 순위 상금 보너스 비율
   double fish = 0;        // 낚시 코인 보너스 비율
   double startSpeed = 0;  // 출발 신호와 동시에 갖는 속도 (m/s)
-  double boost = 0;       // 파도 부스트 지속시간 보너스 비율
+  double boost = 0;       // 부스트 지속시간 보너스 비율
 };
 
 struct Racer {
@@ -80,11 +87,15 @@ struct Racer {
   double speed = 0;     // m/s (후진이면 음수)
   double topSpeed = 0;  // AI 목표 속도
   double laneOffset = 0;
+  double lead = 0;      // AI가 지키려는 자리: 플레이어보다 앞선 체크포인트 수 (음수 = 뒤)
   int lap = 0;
   int next = 1;         // 다음에 통과할 체크포인트 인덱스
   std::optional<double> finishTime;
   double boost = 0;
-  double slow = 0;
+  double slide = 0; // 드리프트로 선체가 진행 방향보다 더 돌아간 각도. 실제로 나아가는 방향 = heading - slide
+  double hold = 0;  // 같은 쪽으로 끝까지 꺾은 채 버틴 시간 (초). 부호는 방향 (왼쪽 음수)
+  double drift = 0; // 이번 드리프트로 모은 양
+  int driftGate = -1; // 드리프트 부스트를 마지막으로 받은 구간 (통과한 게이트 수)
   double kx = 0; // 부딪혀 튕겨 나가는 속도 (m/s)
   double ky = 0;
 };
@@ -94,13 +105,14 @@ struct FishSpecies {
   const char* en;
   int value;
   int weight;
+  double boost; // 낚으면 받는 부스트 (초)
 };
 
 inline constexpr std::array<FishSpecies, 4> kFish = {{
-    {"정어리", "SARDINE", 30, 50},
-    {"고등어", "MACKEREL", 60, 30},
-    {"참치", "TUNA", 150, 15},
-    {"황금 청새치", "GOLDEN MARLIN", 400, 5},
+    {"정어리", "SARDINE", 30, 50, 0.5},
+    {"고등어", "MACKEREL", 60, 30, 0.7},
+    {"참치", "TUNA", 150, 15, 1.1},
+    {"황금 청새치", "GOLDEN MARLIN", 400, 5, 2},
 }};
 constexpr int kLegendSpecies = static_cast<int>(kFish.size()) - 1;
 

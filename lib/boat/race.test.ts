@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  BASE_STATS, CATCH_RADIUS, COUNTDOWN, FISH, LAPS, MISSED_BUOY_MESSAGE, NO_PERKS, RANK_PRIZE, TIME_LIMIT, TRACK_HALF,
-  createRace, distanceToCourse, progress, raceResult, standings, legendCatchActive, updateRace,
+  BASE_STATS, CATCH_RADIUS, COUNTDOWN, DRIFT_TIERS, FISH, LAPS, MISSED_BUOY_MESSAGE, NO_PERKS, RANK_PRIZE, TIME_LIMIT, TRACK_HALF,
+  createRace, distanceToCourse, progress, raceResult, standings, legendCatchActive, driftTier, drifting, updateRace,
 } from "./race";
 
 const idle = { throttle: 0, steer: 0, fish: false };
@@ -116,7 +116,7 @@ describe("water ski race", () => {
     expect(minStep).toBeGreaterThan(-0.01);
   });
 
-  it("근처에서 뛰어오른 물고기를 낚으면 코인을 얻고 잠깐 감속한다", () => {
+  it("근처에서 뛰어오른 물고기를 낚으면 코인과 부스트를 얻고, 귀한 물고기일수록 부스트가 길다", () => {
     const s = createRace(() => 0.5);
     s.time = 0;
     s.fishTimer = 999;
@@ -124,7 +124,8 @@ describe("water ski race", () => {
     s.fish.push({ id: 1, species: 3, x: p.x + 3, y: p.y, life: 1, maxLife: 1 });
     updateRace(s, 0.01, { ...idle, fish: true });
     expect(s.caught).toEqual([3]);
-    expect(p.slow).toBeGreaterThan(0);
+    expect(p.boost).toBe(FISH[3].boost);
+    for (let i = 1; i < FISH.length; i++) expect(FISH[i].boost).toBeGreaterThan(FISH[i - 1].boost);
     expect(raceResult(s).fishCoins).toBe(FISH[3].value);
   });
 
@@ -271,6 +272,107 @@ describe("water ski race", () => {
       s.time = 0;
       for (let i = 0; i < 20; i++) updateRace(s, 0.05, { ...rev, reverse: false });
       expect(s.racers[0].speed).toBeGreaterThan(0);
+    });
+  });
+
+  describe("드리프트", () => {
+    // 코스 한가운데를 달리는 상태에서 시작한다 (코스 밖에서는 모이지 않는다)
+    const cruising = (stats = BASE_STATS) => {
+      const s = createRace(() => 0.5, stats);
+      s.time = 0;
+      s.fishTimer = 999;
+      s.boostPads = [];
+      for (const r of s.racers.slice(1)) r.x = 99999;
+      s.racers[0].speed = 30;
+      return s;
+    };
+    const steer = (s: ReturnType<typeof cruising>, v: number, seconds: number) => {
+      for (let i = 0; i < Math.round(seconds * 60); i++) updateRace(s, 1 / 60, { throttle: 1, steer: v, fish: false });
+    };
+
+    it("끝까지 꺾은 채 버티면 미끄러지고, 놓으면 버틴 만큼 부스트를 받는다", () => {
+      const s = cruising(), p = s.racers[0];
+      steer(s, 1, 0.6);
+      expect(drifting(p)).toBe(true);
+      expect(p.slide).toBeGreaterThan(0.2); // 선체가 진행 방향보다 안쪽을 본다
+      expect(driftTier(p)).toBe(1);
+      expect(p.boost).toBe(0);
+      steer(s, 0, 1 / 60);
+      expect(p.boost).toBeCloseTo(DRIFT_TIERS[0].boost, 1);
+      expect(s.message).toBe("DRIFT");
+      steer(s, 0, 0.6);
+      expect(Math.abs(p.slide)).toBeLessThan(0.01);
+
+      const long = cruising();
+      steer(long, 1, 0.9);
+      steer(long, 0, 1 / 60);
+      expect(long.racers[0].boost).toBeCloseTo(DRIFT_TIERS[1].boost, 1);
+    });
+
+    it("살짝 꺾거나 톡톡 치는 조향은 미끄러지지 않고 예전처럼 돈다", () => {
+      const s = cruising(), p = s.racers[0], from = p.heading;
+      steer(s, 0.5, 0.5);
+      expect(p.slide).toBe(0);
+      expect(p.heading - from).toBeCloseTo(0.5 * BASE_STATS.turnRate * 1.3 * 0.5, 2);
+      steer(s, 1, 0.08);
+      expect(drifting(p)).toBe(false);
+      steer(s, 0, 0.1);
+      expect(p.boost).toBe(0);
+    });
+
+    it("게이트 하나에 한 번만 모인다 (직선에서 좌우로 흔들어도 계속 받지 못한다)", () => {
+      const s = cruising(), p = s.racers[0];
+      const gate = p.next;
+      steer(s, 1, 0.5);
+      steer(s, -1, 1 / 60);
+      const first = p.boost;
+      expect(first).toBeGreaterThan(0);
+      steer(s, -1, 0.5);
+      expect(p.next).toBe(gate);
+      expect(p.drift).toBe(0);
+      steer(s, 0, 1 / 60);
+      expect(p.boost).toBeLessThan(first);
+    });
+
+    it("코스를 벗어난 채로는 모이지 않는다", () => {
+      const s = cruising(), p = s.racers[0];
+      p.x += 200;
+      steer(s, 1, 0.6);
+      expect(p.drift).toBe(0);
+    });
+  });
+
+  describe("실력이 순위를 가른다", () => {
+    // 부표만 따라가는 운전. 난수마다 결과가 달라서 여러 판의 평균으로 본다
+    const lcg = (seed: number) => () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+    const average = (skill: { pads: boolean; fish: boolean }) => {
+      let time = 0, wins = 0;
+      for (let k = 1; k <= 12; k++) {
+        const rand = lcg(k * 31);
+        const s = createRace(rand);
+        const n = s.course.length;
+        while (!s.done) {
+          const p = s.racers[0];
+          let to = s.course[p.next];
+          if (skill.pads) s.boostPads.forEach((b, j) => {
+            const a = Math.atan2(b.y - p.y, b.x - p.x) - p.heading;
+            if (p.next === (j * 2 + 2) % n && Math.cos(a) > 0.45) to = b;
+          });
+          const d = Math.atan2(to.y - p.y, to.x - p.x) - p.heading;
+          const steer = Math.max(-0.85, Math.min(0.85, Math.atan2(Math.sin(d), Math.cos(d)) * 2));
+          updateRace(s, 1 / 60, { throttle: 1, steer, fish: skill.fish && s.fish.some((f) => Math.hypot(f.x - p.x, f.y - p.y) <= CATCH_RADIUS) }, rand);
+        }
+        time += raceResult(s).time / 12;
+        wins += raceResult(s).rank === 1 ? 1 : 0;
+      }
+      return { time, wins };
+    };
+
+    it("부표만 따라가서는 늘 이기지 못하고, 부스트 패드와 낚시는 둘 다 기록을 앞당긴다", () => {
+      const plain = average({ pads: false, fish: false });
+      expect(plain.wins).toBeLessThan(12);
+      expect(average({ pads: true, fish: false }).time).toBeLessThan(plain.time - 2);
+      expect(average({ pads: false, fish: true }).time).toBeLessThan(plain.time);
     });
   });
 

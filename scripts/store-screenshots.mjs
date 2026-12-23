@@ -30,7 +30,7 @@ const GL = ["--use-gl=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu
 const SHOTS = [
   { id: "race-lagoon", kind: "race", track: "lagoon", at: 4.0, keepHint: true, ko: ["한 손으로 달리는", "제트스키 레이싱"], en: ["One-thumb", "jet ski racing"] },
   { id: "paradise", kind: "paradise", ko: ["상금으로 꾸미는", "나만의 요트 섬"], en: ["Build your own", "yacht paradise"] },
-  { id: "race-volcano", kind: "race", track: "volcano", at: 8.7, ko: ["3분 3랩", "라이벌 5명과 승부"], en: ["3 minutes, 3 laps", "5 rivals"] },
+  { id: "race-volcano", kind: "race", track: "volcano", at: 8.7, ko: ["드리프트 부스트로", "5명을 추월하라"], en: ["Drift, boost,", "overtake 5 rivals"] },
   { id: "courses", kind: "courses", ko: ["리그를 올려", "새 코스를 열어라"], en: ["Climb the leagues", "unlock new courses"] },
   { id: "race-grandprix", kind: "race", track: "grandprix", at: 7.7, ko: ["해가 져도 달린다", "코스 5종"], en: ["Five courses", "from day to night"] },
 ];

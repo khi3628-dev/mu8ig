@@ -1,24 +1,26 @@
 S1 step=0 t=-2.983333 p=209.926434,-1.210745 v=5.000000 lap=0 next=1 ai1=201.617086,-9.868386 contacts=0 caught=0 coins=0 rec=0 msg=
-S1 step=600 t=7.016667 p=37.427322,107.309113 v=44.100000 lap=0 next=3 ai1=54.565285,107.769757 contacts=0 caught=0 coins=0 rec=108 msg=MISS
-S1 step=1200 t=17.016667 p=-142.600476,-72.591563 v=44.100000 lap=0 next=7 ai1=-171.810290,-52.296990 contacts=0 caught=0 coins=0 rec=258 msg=MISS
-S1 step=1800 t=27.016667 p=172.845055,-26.192653 v=34.300000 lap=0 next=0 ai1=132.457177,-60.805198 contacts=0 caught=0 coins=0 rec=408 msg=MISS
-S1 step=2400 t=37.016667 p=-102.076842,88.433801 v=31.500000 lap=1 next=4 ai1=-15.871520,100.110564 contacts=0 caught=0 coins=0 rec=558 msg=MISS
-S1 step=3000 t=47.016667 p=-20.248683,-107.227044 v=31.500000 lap=1 next=8 ai1=-87.457093,-93.948418 contacts=0 caught=1 coins=70 rec=708 msg=MISS
-S1 step=3600 t=57.016667 p=109.396891,82.648650 v=31.500000 lap=2 next=2 ai1=174.781959,8.813807 contacts=0 caught=1 coins=70 rec=858 msg=MISS
-S1 step=4200 t=67.016667 p=-164.983324,-13.198085 v=31.500000 lap=2 next=6 ai1=-114.965419,83.729427 contacts=0 caught=1 coins=70 rec=1008 msg=MISS
-S1 step=4800 t=77.016667 p=125.473267,-71.897509 v=31.500000 lap=2 next=0 ai1=19.313639,-109.254949 contacts=0 caught=1 coins=70 rec=1158 msg=MISS
-S1 result rank=1 finished=true time=79.316667 prize=1695 coins=70 caught=1 splits=30 order=나/마르코/소피아/레오/아이라/카이
+S1 step=600 t=7.016667 p=55.125498,107.536543 v=31.500000 lap=0 next=3 ai1=65.501559,112.709646 contacts=0 caught=0 coins=0 rec=108 msg=MISS
+S1 step=1200 t=17.016667 p=-168.214561,-29.718661 v=31.500000 lap=0 next=6 ai1=-170.058393,-21.079059 contacts=0 caught=0 coins=0 rec=258 msg=MISS
+S1 step=1800 t=27.016667 p=102.117137,-84.989755 v=31.500000 lap=0 next=9 ai1=92.986695,-95.836956 contacts=0 caught=1 coins=35 rec=408 msg=MISS
+S1 step=2400 t=37.016667 p=16.380662,105.596252 v=31.500000 lap=1 next=3 ai1=38.658849,111.668268 contacts=0 caught=1 coins=35 rec=558 msg=MISS
+S1 step=3000 t=47.016667 p=-162.514572,-63.709092 v=31.500000 lap=1 next=7 ai1=-172.651193,-55.992688 contacts=0 caught=1 coins=35 rec=708 msg=MISS
+S1 step=3600 t=57.016667 p=131.273138,-66.041182 v=31.500000 lap=1 next=0 ai1=126.138727,-78.533047 contacts=0 caught=1 coins=35 rec=858 msg=MISS
+S1 step=4200 t=67.016667 p=-18.768428,104.188049 v=31.500000 lap=2 next=3 ai1=6.114354,110.415411 contacts=0 caught=1 coins=35 rec=1008 msg=MISS
+S1 step=4800 t=77.016667 p=-130.311099,-77.844196 v=31.500000 lap=2 next=7 ai1=-160.051284,-66.855900 contacts=0 caught=1 coins=35 rec=1158 msg=MISS
+S1 step=5400 t=87.016667 p=162.031366,-36.512455 v=31.500000 lap=2 next=0 ai1=131.668480,-73.733257 contacts=0 caught=3 coins=175 rec=1308 msg=고등어 +70
+S1 result rank=1 finished=true time=87.650000 prize=1695 coins=175 caught=3 splits=30 order=나/마르코/소피아/레오/아이라/카이
 S2 step=0 t=-2.983333 p=209.926434,-1.210745 v=0.000000 lap=0 next=1 ai1=201.617086,-9.868386 contacts=0 caught=0 coins=0 rec=0 msg=
-S2 step=600 t=7.016667 p=118.823503,90.096845 v=30.000000 lap=0 next=2 ai1=61.604128,110.459973 contacts=0 caught=0 coins=0 rec=108 msg=MISS
-S2 step=1200 t=17.016667 p=-80.729941,90.813790 v=27.833333 lap=0 next=4 ai1=-165.213278,-12.306844 contacts=0 caught=0 coins=0 rec=258 msg=MISS
-S2 step=1800 t=27.016667 p=-121.608368,-73.242562 v=15.000000 lap=0 next=7 ai1=61.924393,-106.674965 contacts=0 caught=0 coins=0 rec=408 msg=MISS
-S2 step=2400 t=37.016667 p=82.782285,-79.768916 v=15.000000 lap=0 next=9 ai1=117.124487,74.907841 contacts=0 caught=0 coins=0 rec=558 msg=MISS
-S2 step=3000 t=47.016667 p=117.246332,52.193889 v=15.000000 lap=1 next=2 ai1=-125.555344,83.324311 contacts=0 caught=0 coins=0 rec=708 msg=MISS
-S2 step=3600 t=57.016667 p=-55.546157,79.900242 v=15.000000 lap=1 next=4 ai1=-73.966889,-99.505569 contacts=0 caught=0 coins=0 rec=858 msg=MISS
-S2 step=4200 t=67.016667 p=-142.830779,-56.826921 v=23.933333 lap=1 next=7 ai1=155.877653,-42.658766 contacts=0 caught=0 coins=0 rec=1008 msg=MISS
-S2 step=4800 t=77.016667 p=58.091020,-91.367451 v=26.166667 lap=1 next=9 ai1=13.402275,106.209663 contacts=0 caught=0 coins=0 rec=1158 msg=MISS
-S2 step=5400 t=87.016667 p=153.420369,34.030040 v=30.000000 lap=2 next=1 ai1=-164.385939,-10.346452 contacts=0 caught=0 coins=0 rec=1308 msg=MISS
-S2 step=6000 t=97.016667 p=-17.303318,106.525916 v=30.000000 lap=2 next=3 ai1=30.500017,-114.232211 contacts=0 caught=0 coins=0 rec=1458 msg=MISS
-S2 step=6600 t=107.016667 p=-177.919941,-19.248453 v=30.000000 lap=2 next=6 ai1=225.751440,24.810170 contacts=0 caught=0 coins=0 rec=1608 msg=MISS
-S2 step=7200 t=117.016667 p=-7.902113,-113.477894 v=30.000000 lap=2 next=8 ai1=237.941424,35.329908 contacts=0 caught=0 coins=0 rec=1758 msg=MISS
-S2 result rank=6 finished=true time=126.800000 prize=200 coins=0 caught=0 splits=30 order=마르코/소피아/레오/아이라/카이/나
+S2 step=600 t=7.016667 p=118.823503,90.096845 v=30.000000 lap=0 next=2 ai1=80.886267,110.896649 contacts=0 caught=0 coins=0 rec=108 msg=MISS
+S2 step=1200 t=17.016667 p=-80.439900,90.918152 v=27.833333 lap=0 next=4 ai1=-153.872850,55.005473 contacts=1 caught=0 coins=0 rec=258 msg=MISS
+S2 step=1800 t=27.016667 p=-131.253140,-76.658987 v=21.300000 lap=0 next=7 ai1=-67.406607,-103.919435 contacts=1 caught=0 coins=0 rec=408 msg=MISS
+S2 step=2400 t=37.016667 p=82.974556,-79.701812 v=15.000000 lap=0 next=9 ai1=156.027682,-46.213192 contacts=1 caught=0 coins=0 rec=558 msg=MISS
+S2 step=3000 t=47.016667 p=117.599628,52.483349 v=15.000000 lap=1 next=2 ai1=64.658441,109.984606 contacts=1 caught=0 coins=0 rec=708 msg=MISS
+S2 step=3600 t=57.016667 p=-56.801185,79.688486 v=15.000000 lap=1 next=4 ai1=-152.363045,62.491130 contacts=1 caught=0 coins=0 rec=858 msg=MISS
+S2 step=4200 t=67.016667 p=-148.660295,-56.635295 v=17.500000 lap=1 next=7 ai1=-87.163219,-99.283314 contacts=1 caught=0 coins=0 rec=1008 msg=MISS
+S2 step=4800 t=77.016667 p=45.484630,-102.594296 v=30.000000 lap=1 next=9 ai1=132.351885,-70.760705 contacts=1 caught=0 coins=0 rec=1158 msg=MISS
+S2 step=5400 t=87.016667 p=164.611716,20.654798 v=30.000000 lap=2 next=1 ai1=100.266626,95.745781 contacts=1 caught=1 coins=30 rec=1308 msg=MISS
+S2 step=6000 t=97.016667 p=-11.221951,106.202778 v=30.000000 lap=2 next=3 ai1=-125.202300,85.238508 contacts=1 caught=1 coins=30 rec=1458 msg=MISS
+S2 step=6600 t=107.016667 p=-180.772186,-21.297546 v=30.000000 lap=2 next=6 ai1=-93.783834,-96.441101 contacts=1 caught=1 coins=30 rec=1608 msg=MISS
+S2 step=7200 t=117.016667 p=-6.799477,-114.084309 v=30.000000 lap=2 next=8 ai1=137.992291,-65.202185 contacts=1 caught=1 coins=30 rec=1758 msg=MISS
+S2 step=7800 t=127.016667 p=177.458436,-27.189186 v=31.566667 lap=2 next=0 ai1=216.646713,15.831330 contacts=1 caught=1 coins=30 rec=1908 msg=BOOST
+S2 result rank=6 finished=true time=127.216667 prize=200 coins=30 caught=1 splits=30 order=마르코/소피아/카이/레오/아이라/나

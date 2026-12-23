@@ -16,7 +16,13 @@ constexpr double kDrag = 6;
 constexpr double kAiTurnRate = 2.2;
 constexpr double kBoostTime = 1.5;
 constexpr double kBoostRadius = 5;
-constexpr double kCatchSlowTime = 1;
+constexpr double kPadOffset = 9; // 부스트 패드가 중앙선에서 벗어난 거리 (m)
+constexpr double kDriftDelay = 0.12;
+constexpr double kDriftMinSpeed = 14;
+constexpr double kDriftGrip = 0.55;
+constexpr double kDriftSlide = 0.55;
+constexpr double kDriftSpeed = 0.94;
+constexpr double kDriftRecover = 9; // 1/초
 constexpr double kReverseSpeed = 7;  // 후진 최고 속도 (약 25km/h)
 constexpr double kReverseAccel = 6;
 constexpr double kHullRadius = 1.6;  // 제트스키끼리 부딪히는 반경 (m)
@@ -26,23 +32,28 @@ constexpr double kBumpBase = 2.5;
 constexpr double kBumpGain = 0.5;
 constexpr double kBumpMax = 7;
 constexpr double kBumpDecay = 4; // 1/초
-constexpr double kPackGain = 0.08;   // AI 접전 보정: 체크포인트 하나 차이당 속도 ±8%
-constexpr double kPackMax = 0.22;    // 잘하는 사람에게도 긴장을 주고, 서툰 사람은 꼴찌로 고정되지 않게
+constexpr double kPackGain = 0.3; // AI 접전 보정: 목표 자리에서 체크포인트 하나만큼 벌어지면 속도 ±30%
+// 보정 상한 [마지막 바퀴 전, 마지막 바퀴]: 두 바퀴는 무리를 붙여 두고, 마지막 바퀴는 풀어서 실력으로 결판나게 한다
+constexpr double kPackCatch[2] = {0.18, 0.06};
+constexpr double kPackEase[2] = {0.26, 0.14};
+constexpr double kPackFade = 0.3;
+constexpr double kAiForm = 0.06; // 레이스마다 달라지는 AI의 그날 컨디션
 
 struct AiProfile {
   const char* name;
   const char* en;
   uint32_t color;
   double topSpeed;
+  double lead;
 };
 
-// 선두 AI는 업그레이드 없는 플레이어(30)보다 약간 빠르다 (웹 race.ts와 같은 값)
+// 웹 race.ts와 같은 값
 constexpr std::array<AiProfile, 5> kAiProfiles = {{
-    {"마르코", "MARCO", 0xef4444, 30.5},
-    {"소피아", "SOFIA", 0xf97316, 29.3},
-    {"레오", "LEO", 0x22c55e, 28.2},
-    {"아이라", "AIRA", 0xa855f7, 27.1},
-    {"카이", "KAI", 0x0ea5e9, 26},
+    {"마르코", "MARCO", 0xef4444, 28.8, 0.2},
+    {"소피아", "SOFIA", 0xf97316, 28.3, 0.1},
+    {"레오", "LEO", 0x22c55e, 27.7, 0},
+    {"아이라", "AIRA", 0xa855f7, 27.1, -0.15},
+    {"카이", "KAI", 0x0ea5e9, 26.5, -0.3},
 }};
 
 void say(RaceState& state, const std::string& msg) {
@@ -62,10 +73,31 @@ SegPos segmentPos(const Vec2& a, const Vec2& b, double x, double y) {
   return {t, std::hypot(x - (a.x + dx * t), y - (a.y + dy * t))};
 }
 
+bool drifting(const Racer& r) { return std::abs(r.hold) >= kDriftDelay; }
+
+int gatesPassed(const RaceState& state, const Racer& r) {
+  return r.lap * static_cast<int>(state.course.size()) + r.next;
+}
+
+// 부스트는 더 긴 쪽만 남는다
+void addBoost(const RaceState& state, Racer& r, double seconds) {
+  r.boost = maxD(r.boost, seconds * (r.isPlayer ? 1 + state.perks.boost : 1));
+}
+
+void endDrift(RaceState& state, Racer& r) {
+  int tier = 0;
+  for (const DriftTier& t : kDriftTiers) tier += r.drift >= t.charge ? 1 : 0;
+  r.drift = 0;
+  if (tier == 0 || r.speed <= kDriftMinSpeed) return;
+  r.driftGate = gatesPassed(state, r);
+  addBoost(state, r, kDriftTiers[tier - 1].boost);
+  say(state, tier == static_cast<int>(kDriftTiers.size()) ? "SUPER DRIFT" : "DRIFT");
+}
+
 double maxSpeedFor(const RaceState& state, const Racer& r, double base) {
   double max = r.boost > 0 ? base * kBoostMult : base;
   if (distanceToCourse(state.course, r.x, r.y) > kTrackHalf) max = minD(max, kOffTrackSpeed);
-  if (r.slow > 0) max *= 0.6;
+  if (drifting(r)) max *= kDriftSpeed;
   return max;
 }
 
@@ -78,10 +110,25 @@ double towardZero(double v, double rate, double dt) {
   return v > 0 ? maxD(0, v - rate * dt) : minD(0, v + rate * dt);
 }
 
-void steerPlayer(const RaceState& state, Racer& r, const RaceInput& input, double dt) {
+void steerPlayer(RaceState& state, Racer& r, const RaceInput& input, double dt) {
   const double grip = minD(1, std::abs(r.speed) / 8) + 0.3;
   // 후진 중에는 실제 배처럼 조향이 반대로 먹는다
-  r.heading += input.steer * state.stats.turnRate * grip * dt * (r.speed < 0 ? -1 : 1);
+  const double turn = input.steer * state.stats.turnRate * grip * dt * (r.speed < 0 ? -1 : 1);
+  const int hard = std::abs(input.steer) >= kDriftSteer && r.speed > kDriftMinSpeed ? (input.steer > 0 ? 1 : -1) : 0;
+  if (hard == 0 || hard * r.hold < 0) endDrift(state, r);
+  r.hold = hard == 0 ? 0 : r.hold + hard * dt;
+  if (drifting(r)) {
+    const double travel = r.heading - r.slide + turn * kDriftGrip;
+    r.slide = clampD(r.slide + turn * (1 - kDriftGrip), -kDriftSlide, kDriftSlide);
+    r.heading = travel + r.slide;
+    if (r.driftGate != gatesPassed(state, r) && distanceToCourse(state.course, r.x, r.y) <= kTrackHalf) {
+      r.drift += dt * (state.stats.turnRate / kAiTurnRate); // 핸들링을 강화하면 코너가 빨리 끝나는 만큼 빨리 모인다
+    }
+  } else {
+    const double back = r.slide * (1 - std::exp(-kDriftRecover * dt));
+    r.slide -= back;
+    r.heading += turn - back;
+  }
   const double max = maxSpeedFor(state, r, r.topSpeed);
   if (input.throttle > 0 && input.reverse) {
     // 앞으로 달리던 중이면 먼저 멈춘 뒤 뒤로 간다
@@ -157,9 +204,11 @@ void steerAI(const RaceState& state, Racer& r, double dt, double playerProgress)
   double diff = desired - r.heading;
   diff = std::atan2(std::sin(diff), std::cos(diff));
   r.heading += maxD(-1, minD(1, diff * 2)) * kAiTurnRate * dt;
-  // 접전 유지: 플레이어보다 뒤처지면 조금 빨라지고, 많이 앞서면 조금 늦춘다
-  const double gap = playerProgress - progress(state, r);
-  const double pace = 1 + maxD(-kPackMax, minD(kPackMax, gap * kPackGain));
+  // 접전 유지: 플레이어 둘레의 목표 자리(lead)보다 뒤처지면 빨라지고, 앞서면 늦춘다
+  const double gap = playerProgress + r.lead - progress(state, r);
+  const double late = maxD(0, minD(1, (playerProgress / n - (kLaps - 1)) / kPackFade));
+  const auto cap = [late](const double(&c)[2]) { return c[0] + (c[1] - c[0]) * late; };
+  const double pace = 1 + maxD(-cap(kPackEase), minD(cap(kPackCatch), gap * kPackGain));
   approachSpeed(r, maxSpeedFor(state, r, r.topSpeed * pace), dt);
 }
 
@@ -251,6 +300,9 @@ RaceState createRace(const RandFn& rand, const PlayerStats& stats, const RacePer
   // 출발선 뒤쪽으로 2열 그리드 배치
   const Vec2 back{-std::cos(heading), -std::sin(heading)};
   const Vec2 side{-std::sin(heading), std::cos(heading)};
+  // 난수를 웹과 같은 순서로 쓴다: AI 컨디션을 모두 뽑은 뒤 주행선을 뽑는다
+  std::array<double, race_detail::kAiProfiles.size()> form;
+  for (double& f : form) f = 1 + (rand() - 0.5) * race_detail::kAiForm;
   for (int i = 0; i < 1 + static_cast<int>(race_detail::kAiProfiles.size()); i++) {
     Racer r;
     if (i == 0) {
@@ -263,7 +315,8 @@ RaceState createRace(const RandFn& rand, const PlayerStats& stats, const RacePer
       r.name = p.name;
       r.label = p.en;
       r.color = p.color;
-      r.topSpeed = p.topSpeed;
+      r.topSpeed = p.topSpeed * form[i - 1];
+      r.lead = p.lead;
     }
     const int row = i / 2;
     const int col = i % 2 == 0 ? -1 : 1;
@@ -279,7 +332,11 @@ RaceState createRace(const RandFn& rand, const PlayerStats& stats, const RacePer
   for (int j = 0, i = 1; i < n; i += 2, j++) {
     const Vec2 p = s.course[i];
     const Vec2 q = s.course[(j * 2 + 2) % n];
-    s.boostPads.push_back({(p.x + q.x) / 2, (p.y + q.y) / 2});
+    // 패드는 중앙선에서 좌우로 번갈아 비켜 놓는다: 밟으려면 길을 골라야 한다
+    double len = std::hypot(q.x - p.x, q.y - p.y);
+    if (len == 0) len = 1;
+    const double off = j % 2 == 0 ? race_detail::kPadOffset : -race_detail::kPadOffset;
+    s.boostPads.push_back({(p.x + q.x) / 2 - ((q.y - p.y) / len) * off, (p.y + q.y) / 2 + ((q.x - p.x) / len) * off});
   }
   return s;
 }
@@ -378,19 +435,18 @@ void updateRace(RaceState& state, double dt, const RaceInput& input, const RandF
     } else {
       steerAI(state, r, dt, playerProgress);
     }
-    r.x += std::cos(r.heading) * r.speed * dt;
-    r.y += std::sin(r.heading) * r.speed * dt;
+    r.x += std::cos(r.heading - r.slide) * r.speed * dt;
+    r.y += std::sin(r.heading - r.slide) * r.speed * dt;
     r.x += r.kx * dt;
     r.y += r.ky * dt;
     const double fade = std::exp(-kBumpDecay * dt);
     r.kx *= fade;
     r.ky *= fade;
     r.boost = maxD(0, r.boost - dt);
-    r.slow = maxD(0, r.slow - dt);
     for (const Vec2& pad : state.boostPads) {
       if (std::hypot(pad.x - r.x, pad.y - r.y) < kBoostRadius) {
         if (r.isPlayer && r.boost == 0) say(state, "BOOST");
-        r.boost = kBoostTime * (r.isPlayer ? 1 + state.perks.boost : 1);
+        addBoost(state, r, kBoostTime);
       }
     }
     checkpoints(state, r);
@@ -405,7 +461,7 @@ void updateRace(RaceState& state, double dt, const RaceInput& input, const RandF
   if (player.finishTime || state.time >= kTimeLimit) state.done = true;
 }
 
-// 근처에서 뛰어오른 물고기를 낚아챈다. 대신 잠깐 감속한다 (레이스 vs 낚시의 트레이드오프)
+// 근처에서 뛰어오른 물고기를 낚아챈다. 귀한 물고기일수록 긴 부스트를 준다
 void tryCatch(RaceState& state) {
   Racer& player = state.racers[0];
   if (state.time < 0 || player.finishTime) return;
@@ -426,7 +482,7 @@ void tryCatch(RaceState& state) {
   state.fish.erase(state.fish.begin() + best);
   state.caught.push_back(species);
   state.lastCatch = LastCatch{species, state.time};
-  player.slow = race_detail::kCatchSlowTime;
+  race_detail::addBoost(state, player, kFish[species].boost);
   race_detail::say(state, std::string(kFish[species].name) + " +" + std::to_string(fishValue(state, species)));
 }
 

@@ -28,7 +28,7 @@ const GL = ["--use-gl=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu
 // 한글 문구는 게임 글꼴(blackhan.woff2)에 있는 글자로만 쓴다 (scripts/store-screenshots.mjs와 같은 문구)
 const SCENES = [
   { id: "lagoon", kind: "race", track: "lagoon", skip: 1.9, seconds: 8, hintOff: 3.4, ko: ["한 손으로 달리는", "제트스키 레이싱"], en: ["One-thumb", "jet ski racing"] },
-  { id: "volcano", kind: "race", track: "volcano", skip: 9, seconds: 5, hintOff: 0, ko: ["3분 3랩", "라이벌 5명과 승부"], en: ["3 minutes, 3 laps", "5 rivals"] },
+  { id: "volcano", kind: "race", track: "volcano", skip: 9, seconds: 5, hintOff: 0, ko: ["드리프트 부스트로", "5명을 추월하라"], en: ["Drift, boost,", "overtake 5 rivals"] },
   { id: "grandprix", kind: "race", track: "grandprix", skip: 8, seconds: 5, hintOff: 0, ko: ["해가 져도 달린다", "코스 5종"], en: ["Five courses", "from day to night"] },
   { id: "paradise", kind: "paradise", seconds: 6, ko: ["상금으로 꾸미는", "나만의 요트 섬"], en: ["Build your own", "yacht paradise"] },
 ];

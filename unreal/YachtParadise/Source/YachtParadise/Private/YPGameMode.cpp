@@ -387,7 +387,7 @@ void AYPGameMode::TickRace(double Dt)
 	}
 
 	// 추적 카메라: 진행 방향을 부드럽게 따라가고, 출발 전엔 멀리서 다가오며, 충돌하면 흔들린다
-	CamHeading += AngleDiff(P0.heading, CamHeading) * (1 - std::exp(-4 * Dt));
+	CamHeading += AngleDiff(P0.heading - P0.slide, CamHeading) * (1 - std::exp(-4 * Dt));
 	if (Race->contacts > SeenContacts) Shake = 0.3;
 	SeenContacts = Race->contacts;
 	Shake = FMath::Max(0.0, Shake - Dt);

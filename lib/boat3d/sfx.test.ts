@@ -29,6 +29,19 @@ describe("효과음 이벤트", () => {
     expect(step(s, 0.01)).not.toContain("boost");
   });
 
+  it("드리프트가 단계마다 한 번씩 알리고, 놓으면 부스트", () => {
+    const s = createRace(() => 0.5);
+    s.time = 0;
+    s.fishTimer = 999;
+    s.boostPads = [];
+    for (const r of s.racers.slice(1)) r.x = 99999;
+    s.racers[0].speed = 30;
+    const types: string[] = [];
+    for (let i = 0; i < 54; i++) types.push(...step(s, 1 / 60, { throttle: 1, steer: 1, fish: false }));
+    expect(types.filter((t) => t === "drift")).toHaveLength(2);
+    expect(step(s, 1 / 60, { throttle: 1, steer: 0, fish: false })).toContain("boost");
+  });
+
   it("낚기 성공·허탕, 황금 청새치는 특별 효과", () => {
     const s = createRace(() => 0.5);
     s.time = 0;

@@ -129,11 +129,12 @@ describe("리그", () => {
     for (let i = 1; i < base.racers.length; i++) expect(easy.racers[i].topSpeed).toBeCloseTo(base.racers[i].topSpeed * 0.9, 5);
   });
 
-  it("업그레이드를 끝까지 하면 최고 리그의 선두 AI보다 빠르다", async () => {
+  it("업그레이드를 끝까지 하면 최고 리그에서도 부스트로 선두 AI를 따라잡을 만큼 빠르다", async () => {
     const { UPGRADES, createSave, playerStats } = await import("./paradise");
     const s = createSave();
     s.upgrades.engine = UPGRADES.engine.costs.length;
     const top = createRace(() => 0.5, playerStats(s), undefined, null, { trophies: 5000 });
-    expect(top.racers[0].topSpeed).toBeGreaterThan(Math.max(...top.racers.slice(1).map((r) => r.topSpeed)));
+    const lead = Math.max(...top.racers.slice(1).map((r) => r.topSpeed));
+    expect(top.racers[0].topSpeed).toBeGreaterThan(lead * 0.95); // 달리기만 해서는 조금 모자라고, 부스트(1.4배)를 써야 앞선다
   });
 });

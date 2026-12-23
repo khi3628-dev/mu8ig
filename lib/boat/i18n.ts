@@ -17,8 +17,8 @@ export function getLocale(): Locale {
 const T = {
   gameTitle: ["요트 파라다이스 레이싱", "Yacht Paradise Racing"],
   tagline: [
-    "3분 레이스로 순위를 가리고, 낚시와 상금으로 나만의 요트 섬을 만든다.",
-    "Race for 3 minutes, then spend prize money and fish coins building your own yacht island.",
+    "3바퀴 레이스로 순위를 가리고, 낚시와 상금으로 나만의 요트 섬을 만든다.",
+    "Race 3 laps, then spend prize money and fish coins building your own yacht island.",
   ],
   start: ["START · 게임 시작", "START"],
   privacy: ["개인정보처리방침", "Privacy Policy"],
@@ -70,7 +70,7 @@ const T = {
   perkPrize: ["순위 상금", "Prize money"],
   perkFish: ["낚시 코인", "Fish coins"],
   perkStart: ["출발 대시", "Start dash"],
-  perkBoost: ["파도 부스트", "Boost pads"],
+  perkBoost: ["부스트 시간", "Boost time"],
   garage: ["GARAGE · 정비소", "GARAGE"],
   build: ["BUILD · 선택 후 칸 클릭", "BUILD · pick, then tap a tile"],
   reclaim: ["섬 확장", "Expand island"],
@@ -102,14 +102,15 @@ const T = {
   hudTP: ["3인칭", "THIRD-PERSON"],
   autoFish: ["낚시 자동", "auto-fishing"],
   ghostName: ["베스트", "BEST"],
+  driftHint: ["크게 꺾은 채 버티다 놓으면 부스트!", "Hold a hard turn, then let go to boost!"],
   // 튜토리얼
   howTo: ["HOW TO RACE", "HOW TO RACE"],
   tut1: ["가속 ·", "gas ·"],
   tut2: ["감속 ·", "brake ·"],
   tut3: ["조향", "steer"],
   tutLine2: [
-    "노란 게이트를 순서대로 지나 3바퀴. 뛰어오르는 물고기 근처에서 SPACE로 낚시",
-    "Pass the yellow gates in order, 3 laps. Press SPACE near jumping fish to catch them",
+    "노란 게이트를 순서대로 지나 3바퀴. 크게 꺾은 채 버티다 놓거나, 물고기 근처에서 SPACE로 낚으면 부스트",
+    "Pass the yellow gates in order, 3 laps. Hold a hard turn and let go, or press SPACE near a fish, to boost",
   ],
   tutLine3: ["모바일은 화면 버튼 · 3D는 V키로 1인칭", "On mobile use the buttons · press V for first-person"],
   // 오류 화면

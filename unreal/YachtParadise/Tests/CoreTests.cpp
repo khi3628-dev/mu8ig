@@ -121,14 +121,14 @@ TEST(finish, "플레이어가 완주하면 즉시 끝나고 1위 상금과 주�
   CHECK(s.message == "FINISH");
 }
 
-TEST(catchFish, "근처 물고기를 낚으면 코인을 얻고 잠깐 감속한다") {
+TEST(catchFish, "근처 물고기를 낚으면 코인과 부스트를 얻는다") {
   RaceState s = createRace(fixed(0.5));
   s.time = 0;
   s.fishTimer = 999;
   pushFish(s, 3, 3, 1);
   updateRace(s, 0.01, fishInput(), fixed(0.5));
   CHECK(s.caught.size() == 1 && s.caught[0] == 3);
-  CHECK(s.racers[0].slow > 0);
+  CHECK(s.racers[0].boost > 0);
   CHECK(raceResult(s).fishCoins == kFish[3].value);
   CHECK(s.message == "황금 청새치 +400");
 }
@@ -221,6 +221,27 @@ TEST(boostPerk, "파도 부스트 지속시간 보너스") {
   };
   CHECK_NEAR(run(0), 1.5, 0.05);
   CHECK_NEAR(run(1), 3.0, 0.05);
+}
+
+TEST(drift, "끝까지 꺾고 버티다 놓으면 모은 만큼 부스트, 짧게 꺾으면 없음") {
+  auto run = [](int frames) {
+    RaceState s = createRace(fixed(0.5));
+    s.time = 0;
+    s.fishTimer = 999;
+    s.boostPads.clear();
+    for (int i = 1; i < 6; i++) s.racers[i].x = 99999;
+    s.racers[0].speed = 30;
+    RaceInput in = gas();
+    in.steer = 1;
+    for (int i = 0; i < frames; i++) updateRace(s, 1.0 / 60, in, fixed(0.5));
+    updateRace(s, 1.0 / 60, gas(), fixed(0.5));
+    return s;
+  };
+  CHECK(run(10).racers[0].boost == 0);
+  CHECK(run(32).message == "DRIFT");
+  CHECK_NEAR(run(32).racers[0].boost, 0.7, 0.03);
+  CHECK(run(54).message == "SUPER DRIFT");
+  CHECK_NEAR(run(54).racers[0].boost, 1.2, 0.03);
 }
 
 TEST(reverse, "기어 R: 뒤로 가고 최고 후진 속도를 넘지 않는다") {

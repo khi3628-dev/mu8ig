@@ -196,7 +196,7 @@ export default function RaceView({
       </div>
 
       <div className="pointer-events-none absolute bottom-4 left-4 rounded-lg bg-black/45 px-3 py-2 text-xs leading-5 text-white pointer-coarse:hidden">
-        {L === "ko" ? <>W/↑ 가속 · S/↓ 감속 · A/D 조향<br />Space/F 낚시 (뛰어오른 물고기 근처에서)</> : <>W/↑ gas · S/↓ brake · A/D steer<br />Space/F catch fish (near a jumping fish)</>}
+        {L === "ko" ? <>W/↑ 가속 · S/↓ 감속 · A/D 조향 (꺾은 채 버티다 놓으면 부스트)<br />Space/F 낚시 (뛰어오른 물고기 근처에서)</> : <>W/↑ gas · S/↓ brake · A/D steer (hold a turn, let go to boost)<br />Space/F catch fish (near a jumping fish)</>}
       </div>
 
       <div className="absolute inset-x-0 bottom-0 hidden touch-none justify-between p-4 pointer-coarse:flex">

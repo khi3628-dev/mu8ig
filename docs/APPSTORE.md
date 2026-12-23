@@ -8,7 +8,7 @@
 
 | 영역 | 상태 |
 |---|---|
-| 핵심 플레이 | 3분·3랩 제트스키 레이스(상대 5명), 레이스 중 낚시, 범퍼카식 충돌, 부스트 패드, 베스트 기록 고스트 |
+| 핵심 플레이 | 3랩 제트스키 레이스(상대 5명, 한 판 약 1분 30초·제한 3분), 드리프트 부스트, 낚으면 부스트를 주는 낚시, 범퍼카식 충돌, 부스트 패드, 베스트 기록 고스트 |
 | 코스 | 5종(라군 서킷 → 산호초 슬라럼 → 볼케이노 링 → 케이프 헤어핀 → 미드나잇 그랑프리). 리그가 오를 때마다 하나씩 열림 |
 | 리그 | 순위로 트로피를 얻고 잃음. 브론즈~레전드 6단계. 리그가 오르면 상대가 빨라지고 상금 배수가 커짐(1배 → 4배) |
 | 성장 | 섬 건설(시설 9종, 시설마다 레이스 효과), 업그레이드 3종 × 8단계, 스킨 7종 |
@@ -76,28 +76,30 @@
 | 항목 | 한국어 | English |
 |---|---|---|
 | 이름(30자 이내) | 요트 파라다이스 레이싱 | Yacht Paradise Racing |
-| 부제(30자 이내) | 3분 제트스키 레이스와 나만의 섬 | 3-Minute Jet Ski Racing |
+| 부제(30자 이내) | 제트스키 드리프트 레이스와 나만의 섬 | Drift, Fish & Build an Island |
 | 키워드(100자 이내) | 제트스키,레이싱,보트,요트,섬꾸미기,낚시,아케이드,레이스,바다,경주 | jetski,racing,boat,yacht,island,fishing,arcade,race,ocean,builder |
-| 프로모션 문구 | 3분이면 한 판. 달리고, 낚고, 섬을 키우세요. | One race, three minutes. Race, fish, and build your island. |
+| 프로모션 문구 | 3바퀴면 한 판. 달리고, 낚고, 섬을 키우세요. | Three laps, one thumb. Race, fish, and build your island. |
 
 설명(한국어):
 
-> 흰 슈트의 라이더가 되어 3분 동안 바다를 가르세요.
-> 상대 5명과 순위를 다투고, 달리는 중에 뛰어오르는 물고기를 낚아 코인을 법니다.
+> 흰 슈트의 라이더가 되어 바다를 가르세요.
+> 상대 5명과 순위를 다투고, 달리는 중에 뛰어오르는 물고기를 낚아 코인과 부스트를 얻습니다.
 > 번 돈으로 야자수 한 그루에서 슈퍼요트가 정박한 마리나까지, 나만의 요트 파라다이스를 만드세요.
 >
-> · 한 손으로 즐기는 3분 레이스 — 화면을 좌우로 끌기만 하면 됩니다
+> · 한 손으로 즐기는 3바퀴 레이스 — 화면을 좌우로 끌기만 하면 됩니다
+> · 드리프트 부스트 — 크게 꺾은 채 버티다 놓으면 튀어 나갑니다
 > · 코스 5종과 6단계 리그 — 이길수록 상대도 빨라집니다
 > · 섬 시설마다 다른 레이스 효과 — 상금, 낚시, 출발 대시, 부스트
 > · 매일 바뀌는 미션과 오늘의 코스
 
 Description (English):
 
-> Suit up in white and gold and tear across the sea for three minutes.
-> Race five rivals for position, hook the fish that leap beside you for extra coins,
+> Suit up in white and gold and tear across the sea.
+> Race five rivals for position, hook the fish that leap beside you for coins and a burst of speed,
 > then spend your winnings on your own yacht paradise — from a single palm tree to a marina with a superyacht.
 >
 > · One-thumb racing — just drag left and right
+> · Drift boost — hold a hard turn, let go, and surge ahead
 > · 5 courses and 6 leagues — the higher you climb, the faster your rivals
 > · Every building changes your race — prize money, fishing, launch speed, boost
 > · New missions and a featured course every day
