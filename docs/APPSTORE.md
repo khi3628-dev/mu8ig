@@ -18,6 +18,7 @@
 | 첫 경험 | 처음 켜면 섬 화면을 거치지 않고 바로 첫 레이스. 처음 두 판은 상대가 10%·5% 느림. 두 판 뒤부터 결과 화면에 "한 판 더" |
 | 레이스 중 | 일시정지(버튼·Esc·P, 앱이 뒤로 가면 자동), 그만두기(보상 없음) |
 | 별점 요청 | 5판 이상 한 사람이 1위로 완주하면 한 번만 스토어 별점 창을 요청(앱에서만) |
+| 다시 오게 하기 | 매일 보상 알림(앱에서만): 접속 보상을 받은 직후 한 번만 권하고, 받겠다고 한 사람에게만 저녁 7시에 알림. 매일 하는 사람에게는 울리지 않음 |
 | 언어 | 한국어, 영어 |
 | iOS 앱 | Capacitor 껍데기(`ios-app/`), 빌드 순서는 `docs/IOS.md` |
 
@@ -89,6 +90,17 @@
 > · 코스 5종과 6단계 리그 — 이길수록 상대도 빨라집니다
 > · 섬 시설마다 다른 레이스 효과 — 상금, 낚시, 출발 대시, 부스트
 > · 매일 바뀌는 미션과 오늘의 코스
+
+Description (English):
+
+> Suit up in white and gold and tear across the sea for three minutes.
+> Race five rivals for position, hook the fish that leap beside you for extra coins,
+> then spend your winnings on your own yacht paradise — from a single palm tree to a marina with a superyacht.
+>
+> · One-thumb racing — just drag left and right
+> · 5 courses and 6 leagues — the higher you climb, the faster your rivals
+> · Every building changes your race — prize money, fishing, launch speed, boost
+> · New missions and a featured course every day
 
 ## 5. 심사에서 자주 걸리는 것 (대응 상태)
 

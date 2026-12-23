@@ -1,14 +1,15 @@
-// window.YPNative 구현 — 아이폰 앱 껍데기가 게임(웹)에 내주는 기능: AdMob 광고, StoreKit 결제·복원, 진동.
+// window.YPNative 구현 — 아이폰 앱 껍데기가 게임(웹)에 내주는 기능: AdMob 광고, StoreKit 결제·복원, 진동, 별점 창, 매일 보상 알림.
 // 게임 쪽 연결부는 components/boat/platform-ios.ts. 아래 YPNative·Haptic은 그 파일(과 haptics.ts)의 정의와 같아야 한다.
 // scripts/build-ios.mjs가 이 파일을 ios-app/www/native.js로 묶고, index.html이 게임보다 먼저 불러온다.
 //
 // 플러그인 호출 이름·동작은 설치된 패키지의 d.ts·README·iOS 소스에서 확인했다 (2026-12-22):
 //   @capacitor-community/admob 9.1.2, @capgo/native-purchases 9.0.1, @capacitor/haptics 9.0.0, @capacitor/app 9.0.3,
-//   @capacitor-community/in-app-review 9.0.0
+//   @capacitor-community/in-app-review 9.0.0, @capacitor/local-notifications 9.0.1 (2026-12-23)
 // 실제 광고·결제·진동은 실기기에서만 확인할 수 있다 (docs/IOS.md).
 import { Capacitor } from "@capacitor/core";
 import { App } from "@capacitor/app";
 import { Haptics, ImpactStyle, NotificationType } from "@capacitor/haptics";
+import { LocalNotifications } from "@capacitor/local-notifications";
 import { AdMob, AdmobConsentStatus, InterstitialAdPluginEvents, RewardAdPluginEvents } from "@capacitor-community/admob";
 import { InAppReview } from "@capacitor-community/in-app-review";
 import { NativePurchases, PURCHASE_TYPE } from "@capgo/native-purchases";
@@ -27,6 +28,7 @@ interface YPNative {
   haptic(kind: Haptic): void;
   supporterPrice?: string | null; // 스토어에서 받아 온 가격 (받기 전에는 null)
   requestReview?(): void; // 스토어 별점 창 (언제 실제로 띄울지는 iOS가 정한다)
+  setReminder?(on: boolean, ask: boolean, title: string, body: string): Promise<boolean>; // 매일 보상 알림. 켜진 상태면 true
 }
 
 declare global {
@@ -53,6 +55,7 @@ const interstitialOn = adsOn && cfg.interstitialAdUnitId !== "";
 const purchaseOn = has("NativePurchases") && cfg.supporterProductId !== "";
 const hapticsOn = has("Haptics");
 const reviewOn = has("InAppReview");
+const reminderOn = has("LocalNotifications");
 
 const AD_WAIT_MS = 15_000; // 광고를 불러오거나 띄우는 데 이보다 오래 걸리면 포기한다
 const AD_MAX_MS = 180_000; // 광고가 뜬 뒤 닫힘 신호가 끝내 오지 않을 때의 마지막 안전장치
@@ -319,6 +322,42 @@ function haptic(kind: Haptic): void {
   (FEEL[kind] ?? FEEL.tap)().catch(() => {});
 }
 
+// ── 매일 보상 알림 (기기 안에서 예약하는 알림. 서버로 아무것도 보내지 않는다) ──
+const REMIND_HOUR = 19; // 저녁 7시(기기 시간)
+// 내일·사흘 뒤·이레 뒤에 한 번씩. 앱을 열 때마다 다시 잡으므로 매일 하는 사람에게는 울리지 않는다
+const REMIND_DAYS = [1, 3, 7];
+let reminder: { title: string; body: string } | null = null;
+
+async function scheduleReminders(): Promise<void> {
+  await LocalNotifications.cancel({ notifications: REMIND_DAYS.map((_, i) => ({ id: i + 1 })) });
+  if (!reminder) return;
+  const { title, body } = reminder;
+  await LocalNotifications.schedule({
+    notifications: REMIND_DAYS.map((days, i) => {
+      const at = new Date();
+      at.setDate(at.getDate() + days);
+      at.setHours(REMIND_HOUR, 0, 0, 0);
+      return { id: i + 1, title, body, schedule: { at } };
+    }),
+  });
+}
+
+// ask = 알림 허용 창을 띄워도 되는지 (사람이 직접 켰을 때만 true). 예약은 허용된 뒤에만 한다 — schedule()은 허용 전이면 스스로 창을 띄운다
+async function setReminder(on: boolean, ask: boolean, title: string, body: string): Promise<boolean> {
+  try {
+    if (on) {
+      let { display } = await LocalNotifications.checkPermissions();
+      if (ask && display !== "granted" && display !== "denied") display = (await LocalNotifications.requestPermissions()).display;
+      on = display === "granted";
+    }
+    reminder = on ? { title, body } : null;
+    await scheduleReminders();
+    return on;
+  } catch {
+    return false; // 알림을 못 잡아도 게임은 그대로 간다
+  }
+}
+
 // ── 시작 ──
 let started = false;
 
@@ -336,6 +375,12 @@ async function init(): Promise<void> {
       else void startAds();
     }).catch(() => {});
   }
+  // 알림을 켜 둔 사람: 앱으로 돌아올 때마다 다음 알림 시각을 뒤로 미룬다
+  if (reminderOn && has("App")) {
+    App.addListener("resume", () => {
+      if (reminder) void scheduleReminders().catch(() => {});
+    }).catch(() => {});
+  }
 }
 
 window.YPNative = {
@@ -349,4 +394,5 @@ window.YPNative = {
   haptic,
   supporterPrice: null,
   ...(reviewOn ? { requestReview: () => void InAppReview.requestReview().catch(() => {}) } : {}),
+  ...(reminderOn ? { setReminder } : {}),
 };

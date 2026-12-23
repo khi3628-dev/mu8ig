@@ -31,6 +31,9 @@ export interface Platform {
   restore(): Promise<boolean>;
   // 스토어 별점 창을 요청한다. 요청했으면 true (앱이 아니면 false)
   requestReview(): boolean;
+  reminderAvailable: boolean; // 매일 보상 알림(기기 알림)을 쓸 수 있는지
+  // 매일 보상 알림을 켜거나 끈다. ask = 알림 허용 창을 띄워도 되는지. 켜진 상태면 true
+  setReminder(on: boolean, ask: boolean, text: { title: string; body: string }): Promise<boolean>;
 }
 
 // 광고가 도는 동안 게임 소리를 끈다 (포털 정책). BoatApp이 등록한다
@@ -104,6 +107,8 @@ const none: Platform = {
   purchase: async () => false,
   restore: async () => false,
   requestReview: () => false,
+  reminderAvailable: false,
+  setReminder: async () => false,
 };
 
 const dev: Platform = {

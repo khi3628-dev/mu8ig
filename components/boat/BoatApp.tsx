@@ -11,7 +11,7 @@ import { fishName, getLocale, missionText, racerName, t } from "@/lib/boat/i18n"
 import ParadiseView from "./ParadiseView";
 import RaceView from "./RaceView";
 import { music } from "./music";
-import MetaPanel, { DailyModal } from "./MetaPanel";
+import MetaPanel, { DailyModal, ReminderModal } from "./MetaPanel";
 import { PrivacyLink } from "./PrivacyPolicy";
 import { getPlatform, onAdAudio, type Platform } from "./platform";
 import { setHaptics } from "./haptics";
@@ -102,6 +102,7 @@ export default function BoatApp({ Race = RaceView }: { Race?: ComponentType<Race
   const [notice, setNotice] = useState<string | null>(null); // 잠깐 띄우는 안내 한 줄
   const [today, setToday] = useState(localDay);
   const [picking, setPicking] = useState(false); // 코스 선택 창
+  const [askReminder, setAskReminder] = useState(false); // 매일 보상 알림을 받을지 묻는 창
   const metaRef = useRef(meta);
 
   useEffect(() => writeSave(save), [save]);
@@ -128,6 +129,23 @@ export default function BoatApp({ Race = RaceView }: { Race?: ComponentType<Race
     onAdAudio((paused) => music.setPaused(paused));
     getPlatform().then(setPlatform);
   }, []);
+
+  // 매일 보상 알림을 켜거나 끈다. 결과(기기가 허용했는지)를 설정에 남긴다
+  const applyReminder = async (on: boolean, ask: boolean) => {
+    const L = getLocale();
+    const ok = platform ? await platform.setReminder(on, ask, { title: t(L, "reminderTitle"), body: t(L, "reminderBody") }) : false;
+    const next = structuredClone(metaRef.current);
+    if (next.settings.reminder === ok && (next.reminderAsked || !ask)) return;
+    next.settings.reminder = ok;
+    if (ask) next.reminderAsked = true;
+    setMeta(next);
+    if (on && ask && !ok) setNotice(t(L, "reminderDenied"));
+  };
+  // 알림을 켜 둔 사람: 앱을 켤 때마다 다음 알림 시각을 다시 잡는다 (기기 설정에서 알림을 꺼 버렸으면 게임 설정도 꺼진다)
+  useEffect(() => {
+    if (platform?.reminderAvailable && metaRef.current.settings.reminder) void applyReminder(true, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 플랫폼이 준비됐을 때 한 번
+  }, [platform]);
 
   // 파라다이스로 갈 때마다 날짜 확인: 자정이 지났으면 새 미션·접속 보상
   const goParadise = () => {
@@ -224,9 +242,12 @@ export default function BoatApp({ Race = RaceView }: { Race?: ComponentType<Race
     setMeta(next);
     if (amount === 0) return;
     addMoney(amount);
-    if (!bonusAd || !platform) return;
-    if (await platform.rewarded()) addMoney(amount);
-    else setNotice(t(getLocale(), "dailyBaseOnly"));
+    if (bonusAd && platform) {
+      if (await platform.rewarded()) addMoney(amount);
+      else setNotice(t(getLocale(), "dailyBaseOnly"));
+    }
+    // 보상을 받은 직후에 한 번만, 내일도 알려 줄지 묻는다 (앱에서만)
+    if (platform?.reminderAvailable && !next.settings.reminder && !next.reminderAsked) setAskReminder(true);
   };
 
   return (
@@ -258,6 +279,14 @@ export default function BoatApp({ Race = RaceView }: { Race?: ComponentType<Race
       )}
       {screen.kind === "paradise" && dailyAvailable(meta, today) && (
         <DailyModal meta={meta} today={today} platform={platform} onClaim={claimDailyReward} />
+      )}
+      {screen.kind === "paradise" && askReminder && (
+        <ReminderModal
+          onAnswer={(yes) => {
+            setAskReminder(false);
+            void applyReminder(yes, true);
+          }}
+        />
       )}
       {screen.kind === "race" && (
         <>

@@ -14,6 +14,7 @@ export interface YPNative {
   haptic(kind: Haptic): void;
   supporterPrice?: string | null; // 스토어에서 받아 온 가격 (받기 전에는 없음)
   requestReview?(): void; // 스토어 별점 창
+  setReminder?(on: boolean, ask: boolean, title: string, body: string): Promise<boolean>; // 매일 보상 알림. 켜진 상태면 true
 }
 
 const native = () => (window as unknown as { YPNative?: YPNative }).YPNative;
@@ -43,5 +44,7 @@ export function iosPlatform(base: Platform, withAudioPaused: <T>(run: () => Prom
       n.requestReview();
       return true;
     },
+    reminderAvailable: Boolean(n.setReminder),
+    setReminder: async (on, ask, text) => (n.setReminder ? n.setReminder(on, ask, text.title, text.body) : false),
   };
 }

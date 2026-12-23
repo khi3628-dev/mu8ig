@@ -151,8 +151,16 @@ describe("저장 불러오기", () => {
     expect(m.skin).toBe("classic"); // royal은 서포터 전용
     expect(m.owned).toEqual(["classic", "ocean"]);
     expect(m.streak).toBe(0);
-    expect(m.settings).toEqual({ music: 0.8, sfx: 0.3, controls: "auto", haptics: true });
+    expect(m.settings).toEqual({ music: 0.8, sfx: 0.3, controls: "auto", haptics: true, reminder: false });
     expect(canUse(m, "ocean")).toBe(true);
+  });
+
+  it("매일 보상 알림은 켠 적이 있을 때만 켜진 채로 열린다", () => {
+    expect(loadMeta(JSON.stringify({ settings: {} })).settings.reminder).toBe(false);
+    expect(loadMeta(JSON.stringify({})).reminderAsked).toBe(false);
+    const m = loadMeta(JSON.stringify({ reminderAsked: true, settings: { reminder: true } }));
+    expect(m.settings.reminder).toBe(true);
+    expect(m.reminderAsked).toBe(true);
   });
 
   it("저장했다 다시 불러오면 같다", () => {

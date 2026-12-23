@@ -87,6 +87,18 @@ export default function MetaPanel({
     onMeta(next);
   };
 
+  // 매일 보상 알림: 켤 때 기기가 알림 허용을 묻는다. 거절했으면 꺼진 채로 두고 이유를 알린다
+  const toggleReminder = async () => {
+    if (!platform) return;
+    const on = !meta.settings.reminder;
+    const ok = await platform.setReminder(on, true, { title: t(L, "reminderTitle"), body: t(L, "reminderBody") });
+    const next = structuredClone(meta);
+    next.settings.reminder = ok;
+    next.reminderAsked = true;
+    onMeta(next);
+    if (on && !ok) setNote(t(L, "reminderDenied"));
+  };
+
   const [restoring, setRestoring] = useState(false);
   const restore = async () => {
     if (!platform || restoring) return;
@@ -213,6 +225,14 @@ export default function MetaPanel({
               {t(L, meta.settings.haptics ? "on" : "off")}
             </button>
           </div>
+          {platform?.reminderAvailable && (
+            <div className="flex items-center justify-between">
+              <span className="yp-dim text-xs font-bold">{t(L, "reminder")}</span>
+              <button type="button" className="yp-tab yp-toggle" aria-pressed={meta.settings.reminder} onClick={toggleReminder}>
+                {t(L, meta.settings.reminder ? "on" : "off")}
+              </button>
+            </div>
+          )}
           {(meta.supporter || platform?.purchaseAvailable) && (
             <div className="yp-panel yp-panel--gold yp-panel--sm p-3">
               <div className="yp-label text-xs text-[var(--yp-gold-2)]">SUPPORTER PACK</div>
@@ -237,6 +257,23 @@ export default function MetaPanel({
 }
 
 // 파라다이스에 들어올 때 하루 한 번 띄우는 접속 보상
+// 접속 보상을 받은 직후 한 번만: 내일도 알려 줄지 묻는다 (앱에서만)
+export function ReminderModal({ onAnswer }: { onAnswer: (yes: boolean) => void }) {
+  const L = getLocale();
+  return (
+    <div className="yp-scrim absolute inset-0 z-30 flex items-center justify-center p-4" role="dialog" aria-label={t(L, "reminder")}>
+      <div className="yp-panel yp-panel--solid yp-pop w-full max-w-sm p-5 text-center">
+        <div className="yp-label text-xs text-[var(--yp-gold-2)]">DAILY BONUS</div>
+        <div className="mt-3 text-base font-bold">{t(L, "reminderAsk")}</div>
+        <div className="mt-5 grid gap-2.5">
+          <Btn block glow onClick={() => onAnswer(true)}>{t(L, "reminderYes")}</Btn>
+          <Btn block variant="ghost" onClick={() => onAnswer(false)}>{t(L, "reminderNo")}</Btn>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function DailyModal({
   meta,
   today,

@@ -18,7 +18,7 @@ export function PrivacyPolicy({ lang = "ko" }: { lang?: "ko" | "en" }) {
         <p>Yacht Paradise Racing (the &ldquo;game&rdquo;) needs no account. The operator does not directly collect information that identifies you, such as your name or email address.</p>
 
         <h2 className="text-lg font-bold">1. Information stored on your device</h2>
-        <p>Game progress (currency, island, upgrades, records, skins, missions, settings) is stored only on your device, in the browser&rsquo;s or the app&rsquo;s local storage, and is not sent to the operator. Clearing browser data or deleting the app deletes your progress.</p>
+        <p>Game progress (currency, island, upgrades, records, skins, missions, settings) is stored only on your device, in the browser&rsquo;s or the app&rsquo;s local storage, and is not sent to the operator. Clearing browser data or deleting the app deletes your progress. If you turn on the daily reward reminder in the app, the notification is scheduled on your device and nothing is sent to a server.</p>
 
         <h2 className="text-lg font-bold">2. Advertising</h2>
         <p>In the iPhone and iPad app, ads are served by Google AdMob. Google and its ad partners may process device and ad-interaction data (for example IP address, device information and which ads were shown) under <a className="underline" href={GOOGLE_ADS_POLICY}>Google&rsquo;s policy</a>. Your device&rsquo;s advertising identifier is used only if you choose &ldquo;Allow&rdquo; in the tracking prompt. You can change this at any time in Settings &rsaquo; Privacy &amp; Security &rsaquo; Tracking. Where the law requires it, Google&rsquo;s consent screen is shown first.</p>
@@ -42,7 +42,7 @@ export function PrivacyPolicy({ lang = "ko" }: { lang?: "ko" | "en" }) {
       <p>요트 파라다이스 레이싱(이하 &ldquo;게임&rdquo;)은 회원가입 없이 이용하며, 운영자는 이름·이메일 등 개인을 알아볼 수 있는 정보를 직접 수집하지 않습니다.</p>
 
       <h2 className="text-lg font-bold">1. 기기에 저장하는 정보</h2>
-      <p>게임 진행(보유 금액, 섬 건설, 업그레이드, 기록, 스킨, 미션, 설정)은 이용자 기기(브라우저 또는 앱의 로컬 저장소)에만 저장되며 운영자 서버로 전송되지 않습니다. 브라우저 데이터를 지우거나 앱을 삭제하면 진행도 함께 삭제됩니다.</p>
+      <p>게임 진행(보유 금액, 섬 건설, 업그레이드, 기록, 스킨, 미션, 설정)은 이용자 기기(브라우저 또는 앱의 로컬 저장소)에만 저장되며 운영자 서버로 전송되지 않습니다. 브라우저 데이터를 지우거나 앱을 삭제하면 진행도 함께 삭제됩니다. 앱에서 매일 보상 알림을 켜면 알림은 기기 안에서 예약되며 서버로 보내는 정보는 없습니다.</p>
 
       <h2 className="text-lg font-bold">2. 광고</h2>
       <p>아이폰·아이패드 앱에서는 Google AdMob이 광고를 제공합니다. Google과 그 광고 파트너는 기기·광고 이용 정보(예: IP 주소, 기기 정보, 표시된 광고)를 <a className="underline" href={GOOGLE_ADS_POLICY}>Google의 정책</a>에 따라 처리할 수 있습니다. 기기의 광고 식별자는 추적 허용 창에서 &ldquo;허용&rdquo;을 선택한 경우에만 사용하며, 설정 &rsaquo; 개인정보 보호 및 보안 &rsaquo; 추적에서 언제든지 바꿀 수 있습니다. 법으로 동의가 필요한 지역에서는 Google의 동의 화면을 먼저 보여 드립니다.</p>

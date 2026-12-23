@@ -57,7 +57,7 @@ export const INTERSTITIAL_GRACE = 3; // 처음 3번의 레이스는 광고 없�
 
 // 터치 조작: auto = 한 손(자동 가속, 화면을 좌우로 끌어 조향), manual = 버튼(가속·브레이크·좌우·기어)
 export type ControlMode = "auto" | "manual";
-export interface Settings { music: number; sfx: number; controls: ControlMode; haptics: boolean } // 음량은 0..1
+export interface Settings { music: number; sfx: number; controls: ControlMode; haptics: boolean; reminder: boolean } // 음량은 0..1. reminder = 매일 보상 알림(앱)
 
 export interface MetaSave {
   version: number;
@@ -72,6 +72,7 @@ export interface MetaSave {
   totalRaces: number;
   tutorialDone: boolean;
   reviewAsked: boolean; // 앱 별점 요청을 이미 띄웠는지
+  reminderAsked: boolean; // 매일 보상 알림을 받을지 이미 물어봤는지
   track: TrackId; // 마지막으로 고른 코스
   settings: Settings;
 }
@@ -90,8 +91,9 @@ export function createMeta(): MetaSave {
     totalRaces: 0,
     tutorialDone: false,
     reviewAsked: false,
+    reminderAsked: false,
     track: "lagoon",
-    settings: { music: 0.8, sfx: 1, controls: "auto", haptics: true },
+    settings: { music: 0.8, sfx: 1, controls: "auto", haptics: true, reminder: false },
   };
 }
 
@@ -131,12 +133,14 @@ export function loadMeta(raw: string | null): MetaSave {
     totalRaces: Math.max(0, Number(d.totalRaces) || 0),
     tutorialDone: d.tutorialDone === true,
     reviewAsked: d.reviewAsked === true,
+    reminderAsked: d.reminderAsked === true,
     track: TRACKS.some((t) => t.id === d.track) ? d.track! : base.track,
     settings: {
       music: clamp01(d.settings?.music, base.settings.music),
       sfx: clamp01(d.settings?.sfx, base.settings.sfx),
       controls: d.settings?.controls === "manual" ? "manual" : "auto",
       haptics: d.settings?.haptics !== false,
+      reminder: d.settings?.reminder === true,
     },
   };
 }
